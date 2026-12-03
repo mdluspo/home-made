@@ -2,7 +2,7 @@ import React,{useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,ChevronUp,ChevronDown,Grid2X2,Layers,Plus,Trash2,RotateCw} from 'lucide-react';
 import {SketchFrame} from './SketchFrame.jsx';
 import {floorDescriptors,floorHome,previousFloorBlueprint,stackLayers} from './floors.js';
-import {FloorPlan} from './FloorPlan.jsx';
+import {FloorPlan,PlanFurniture} from './FloorPlan.jsx';
 import {TopDownFurniture,TopDownRoom} from './TopDown.jsx';
 import {stairPolygons,STAIR_TYPES} from './stairs.js';
 import {StairArrival,StairObject} from './Stairs.jsx';
@@ -32,12 +32,13 @@ export function BuildPlans({home,draftLevel,draft,...planProps}){
   return <g className="build-plans">
     {floors.length?floors.map(f=>{
       const floor=floorHome(home,f),layers=stackLayers(home,f.level),below=layers.adjacent&&layers.adjacent.level<f.level;
-      const stairs=below?floorHome(home,layers.adjacent).stairs.filter(s=>!s.toLevel||s.toLevel===f.level):[];
+      const previous=below?floorHome(home,layers.adjacent):null;
+      const referenceObjects=previous?orderedObjects(previous):[];
       return <g key={f.level} className="build-floor-plan" data-level={f.level}>
         <FloorPlan {...planProps} home={floor} showObjects={false} hideLevelLabels/>
-        {stairs.length>0&&<g className="previous-floor-stairs" data-source-level={layers.adjacent.level} opacity=".28" pointerEvents="none" aria-label={`Stairs from Level ${layers.adjacent.level}`}>
-          <title>Stairs from Level {layers.adjacent.level} — reference only</title>
-          {stairs.map(s=><StairObject key={`reference-${s.id}`} stair={{...s,x:s.x+layers.adjacentOffset.x,y:s.y+layers.adjacentOffset.y}}/>)}</g>}
+        {referenceObjects.length>0&&<g className="previous-floor-reference" data-source-level={layers.adjacent.level} opacity=".28" pointerEvents="none" aria-label={`Level ${layers.adjacent.level} reference`}>
+          <title>Level {layers.adjacent.level} reference only</title>
+          {referenceObjects.map(({kind,object:o})=>{const mapped={...o,x:o.x+layers.adjacentOffset.x,y:o.y+layers.adjacentOffset.y};return kind==='stair'?<StairObject key={`reference-${o.id}`} stair={mapped}/>:<PlanFurniture key={`reference-${o.id}`} item={mapped} home={previous}/>})}</g>}
       </g>;
     }):<FloorPlan {...planProps} home={home} showObjects={false} hideLevelLabels/>}
   </g>;

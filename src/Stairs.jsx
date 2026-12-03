@@ -7,7 +7,7 @@ const path = (points,close=true) => 'M'+points.map(p=>`${Number(p.x.toFixed(5))}
 const finite = (value,fallback) => Number.isFinite(value)?value:fallback;
 
 /** Local, unscaled art. The parent owns all placement transforms. */
-export function StairArt({stair,decorated=false}) {
+export function StairArt({stair,decorated=false,stepsOnly=false}) {
   const id='stair-shadow-'+useId().replace(/[^a-zA-Z0-9_-]/g,'');
   const mesh=stairGeometry(stair);
   if(!decorated)return <g className={`stair-art stair-outline stair-${mesh.kind}`} fill="none" stroke={GREEN} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
@@ -36,9 +36,10 @@ export function StairArt({stair,decorated=false}) {
   surfaces.sort((a,b)=>a.depth-b.depth);
   return <g className={`stair-art stair-decorated stair-${mesh.kind}`} data-perspective="three-quarter" stroke="#817951" strokeWidth=".85" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
     <defs><filter id={id} filterUnits="userSpaceOnUse" x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation="2.5"/></filter></defs>
-    <path className="stair-ground-shadow" d={path(mesh.footprint)} transform={`translate(${3*Math.cos(r)+6*Math.sin(r)} ${-3*Math.sin(r)+6*Math.cos(r)})`} fill="#596344" opacity=".17" stroke="none" filter={`url(#${id})`}/>
+    {!stepsOnly&&<path className="stair-ground-shadow" d={path(mesh.footprint)} transform={`translate(${3*Math.cos(r)+6*Math.sin(r)} ${-3*Math.sin(r)+6*Math.cos(r)})`} fill="#596344" opacity=".17" stroke="none" filter={`url(#${id})`}/>} 
     {surfaces.map(surface=>{
       const {kind,p,q,key}=surface;
+      if(stepsOnly&&kind!=='step')return null;
       if(kind==='side')return <path key={key} className="stair-stringer" d={path([raised(p,p.z),raised(q,q.z),q,p])} fill="#b49a73" stroke="#97835f"/>;
       if(kind==='post')return <g key={key} fill="none"><path className="stair-rail-post" d={path([raised(p,p.z),raised(p,p.z+12)],false)} stroke="#899476" strokeWidth="2"/><path d={path([raised(p,p.z+1),raised(p,p.z+11)],false)} stroke="#dce1bf" strokeWidth=".55"/></g>;
       if(kind==='rail')return <g key={key} className="stair-railing" fill="none"><path className="stair-handrail-shadow" d={path([raised(p,p.z+10),raised(q,q.z+10)],false)} stroke="#596344" strokeWidth="3.6" opacity=".14"/><path className="stair-handrail" d={path([raised(p,p.z+12),raised(q,q.z+12)],false)} stroke="#788569" strokeWidth="3"/><path d={path([raised(p,p.z+12.4),raised(q,q.z+12.4)],false)} stroke="#d8dfba" strokeWidth=".85"/></g>;
@@ -70,7 +71,7 @@ export function StairGlyph({kind='straight',sideways=false}) {
 }
 
 /** Pointer callbacks receive (event, stair), matching furniture interactions. */
-export function StairObject({stair,decorated=false,onPointerDown,selected=false,onResize,destinationLevel}) {
+export function StairObject({stair,decorated=false,stepsOnly=false,onPointerDown,selected=false,onResize,destinationLevel}) {
   const b=stairBounds(stair,{decorated}),mesh=stairGeometry(stair);
   const scale=Number.isFinite(stair?.scale)&&stair.scale>0?stair.scale:1;
   const rotation=finite(stair?.rotation,0),raised=(p,z)=>projectStairPoint(p,z,rotation);
@@ -79,7 +80,7 @@ export function StairObject({stair,decorated=false,onPointerDown,selected=false,
   return <g className={`stair-object${selected?' selected':''}`} data-stair-id={stair?.id} transform={`translate(${finite(stair?.x,0)} ${finite(stair?.y,0)}) rotate(${finite(stair?.rotation,0)}) scale(${scale})`} onPointerDown={e=>onPointerDown?.(e,stair)}>
     <path className="stair-hit-area" d={path(mesh.footprint)} fill="transparent" stroke="none" pointerEvents="all"/>
     {decorated&&<rect className="stair-raised-hit-area" {...b} fill="transparent" stroke="none" pointerEvents="all"/>}
-    <StairArt stair={stair} decorated={decorated}/>
+    <StairArt stair={stair} decorated={decorated} stepsOnly={stepsOnly}/>
     {decorated&&destinationLevel&&landing&&<g className="stair-destination" pointerEvents="none">
       <path d={path(landing.points.map(p=>raised(p,landing.z)))} fill="#f3e6c9" fillOpacity=".35" stroke="#6f805d" strokeWidth="1.5"/>
       <g transform={`translate(${label.x} ${label.y}) rotate(${-rotation})`}><text y="-17" textAnchor="middle" fontSize="9" fill="#526b41" paintOrder="stroke" stroke="#f8f5e5" strokeWidth="3" strokeLinejoin="round">To Level {destinationLevel}</text></g>

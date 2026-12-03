@@ -182,6 +182,20 @@ export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=
   </g>;
 }
 
+// Decorate mode draws furniture first, then this non-interactive pass so the
+// room boundary remains visually above every placed object.
+export function TopDownWallOverlay({home}){
+  const mesh=useMemo(()=>buildRoomWalls(home),[home.boundary,home.outlines,home.holes,home.walls,home.openings,home.sections]);
+  if(!home?.boundary?.length)return null;
+  return <g className="topdown-wall-overlay" pointerEvents="none">
+    <g className="wall-caps" fill="#f2efdb">
+      {mesh.surfaces.filter(s=>s.kind==='cap').map((surface,i)=><path key={i} className="joined-wall-cap" data-height={surface.height} d={wallGeometryPath(surface.geometry)} fillRule="evenodd"/>)}
+      <path className="continuous-wall-rim" d={wallGeometryPath(mesh.rim)} fillRule="evenodd" stroke="#748164" strokeWidth="1.5"/>
+    </g>
+    <path className="wall-silhouette" d={wallGeometryPath(mesh.silhouette)} fill="none" stroke="#748164" strokeWidth="1.6"/>
+  </g>;
+}
+
 // RPG-style three-quarter overhead art: axes stay square to the room, while
 // height is drawn upward to show fronts as well as tops. No isometric skew.
 export function TopDownFurniture({type,custom,finish,item}){
