@@ -9,6 +9,7 @@ import {Fence} from './Fence.jsx';
 import {fenceBounds} from './fences.js';
 import clipping from 'polygon-clipping';
 import {WOOD_FINISHES,FABRIC_FINISHES,materialColor} from './design.js';
+import {furnitureIllustration} from './FurnitureIllustrations.jsx';
 
 const pathOf=points=>'M'+points.map(p=>`${p.x},${p.y}`).join(' L');
 // Height always rises in screen Y; rotating a wall never rotates its verticals.
@@ -321,45 +322,7 @@ export function TopDownFurniture({type,custom,finish,item}){
       <path d="M-12-7h2m5 0h2m-5 4 1 1 1-1" fill="none" strokeWidth="1"/>
       <path d="M8-6q15 4 3 11-9 5-8-1" fill="none" stroke="#b6956e" strokeWidth="3"/>
     </>;break;
-    case 'coffeeTable':art=<>
-      {feet(w/2-12,8)}<ellipse className="sprite-front-face" cy="2" rx={w/2} ry={h/2-7} fill="#ad845d"/><ellipse cy="-6" rx={w/2} ry={h/2-7} fill="#d6b083"/>
-      <ellipse cx="-16" cy="-9" rx="8" ry="5" fill="#eee4cc"/><path d="M-20-10h8m24 7h15" stroke="#a17b58"/>
-    </>;break;
-    case 'tvStand':case 'bench':case 'shoeRack':art=<>
-      {feet(w/2-10,h/2-2)}{face('#9f7958',y+4,h/2-1)}<rect x={x} y={y-12} width={w} height="16" rx="2" fill="#c39a6c"/>
-      {type==='shoeRack'&&<><path d={`M${x+5} ${y+12}h${w-10}M${x+5} ${y+22}h${w-10}`} stroke="#8d6b50"/><path d={`M${x+12} ${y+13}v9m${w-24} -9v9`} stroke="#8d6b50"/></>}
-      {type==='tvStand'&&<><rect x={x+7} y={y+9} width={w/2-10} height={h/2-5} rx="1" fill="#b48a62"/><rect x={w/2+3} y={y+9} width={w/2-10} height={h/2-5} rx="1" fill="#b48a62"/></>}
-    </>;break;
-    case 'ottoman':art=<>{feet(w/2-9,h/2-2)}<rect className="sprite-front-face" x={x+2} y={y+4} width={w-4} height={h/2} rx="7" fill="#a98b70"/><rect x={x} y={y-12} width={w} height={h/2+10} rx="8" fill="#c4a987"/><path d={`M${x+8} ${y-5}h${w-16}`} stroke="#ded0b0"/></>;break;
-    case 'television':art=<>{face('#4e5b57',y+4,14)}<rect x={x} y={y-18} width={w} height={h-2} rx="3" fill="#39443f"/><rect x={x+5} y={y-13} width={w-10} height={h-13} rx="2" fill="#9fb6a7"/><path d="M-8 18h16m-4-4v4" stroke="#59675d" strokeWidth="2"/></>;break;
-    case 'diningChair':case 'barStool':art=<>{feet(w/2-5,h/2-2)}<rect x={x+3} y={y-13} width={w-6} height="22" rx="4" fill="#c79d70"/><rect x={x+7} y={y-8} width={w-14} height="15" rx="3" fill="#e1c395"/>{type==='barStool'&&<path d={`M${x+5} ${y+17}h${w-10}M0 ${y+7}v${h/2}`} stroke="#96704f" strokeWidth="3"/>}</>;break;
-    case 'kitchenIsland':art=<>{face('#9d7859',y+5,h/2-1)}<rect x={x} y={y-16} width={w} height="22" rx="3" fill="#d1ae80"/><path d={`M${x+8} ${y-8}h${w-16}`} stroke="#efe0bd"/><circle cx={-18} cy={y-5} r="5" fill="#a5b08e"/><circle cx={0} cy={y-5} r="5" fill="#a5b08e"/><circle cx={18} cy={y-5} r="5" fill="#a5b08e"/></>;break;
-    case 'dishwasher':case 'microwave':art=<>{face('#7d8e86',y+5,h/2)}<rect x={x} y={y-15} width={w} height="22" rx="2" fill="#c3cec2"/><rect x={x+6} y={y-9} width={w-12} height={type==='microwave'?h/2-2:8} rx="1" fill="#65766f"/>{type==='dishwasher'&&<path d={`M${x+9} ${y+13}h${w-18}`} stroke="#e5dfc2"/>}</>;break;
-    case 'wardrobe':case 'dresser':case 'vanity':art=<>{feet(w/2-7,h/2-2)}{face('#a47b59',y+5,h/2-1)}<rect x={x} y={y-17} width={w} height="23" rx="2" fill="#cfaa7d"/>{type==='wardrobe'?<path d={`M0 ${y-16}v${h-3}M-4 ${y-7}h2m4 0h2`} stroke="#96704f" strokeWidth="2"/>:type==='dresser'?<path d={`M${x+8} ${y-7}h${w-16}M${x+8} ${y+7}h${w-16}`} stroke="#977252"/>:<><rect x={x+8} y={y-7} width={w-16} height={h/2} fill="#dce8df"/><path d={`M${x+12} ${y+4}l${w-24} -8`} stroke="#fff"/></>}</>;break;
-    case 'desk':art=<>{feet(w/2-11,8)}{face('#a47b59',y+6,h/2-1)}<rect x={x} y={y-15} width={w} height="19" rx="2" fill="#cfaa7d"/><rect x={x+10} y={y+12} width={w-20} height="8" rx="1" fill="#b38b64"/></>;break;
-    case 'officeChair':art=<>{feet(w/2-7,h/2-2)}<ellipse className="sprite-front-face" cy="8" rx={w/2-4} ry="10" fill="#667d6d"/><rect x={x+5} y={y-17} width={w-10} height="26" rx="7" fill="#819880"/><path d={`M${x+10} ${y-9}h${w-20}`} stroke="#b7c9aa"/></>;break;
-    case 'toilet':art=<>{face('#c7d1c6',y+5,16)}<ellipse cy="-2" rx={w/2-3} ry={h/2-8} fill="#e7eadf"/><ellipse cy="-3" rx={w/2-9} ry={h/2-15} fill="#b9cec1"/><rect x={x+7} y={y-20} width={w-14} height="12" rx="4" fill="#edf0e6"/></>;break;
-    case 'sink':art=<>{face('#b8c9bc',y+5,h/2-1)}<rect x={x} y={y-15} width={w} height="20" rx="5" fill="#e3e8dc"/><ellipse cy={y<-100?-4:-5} rx={w/2-10} ry="6" fill="#b4ccc0"/><path d="M0-10v-12q0-7 8-7h5" fill="none" stroke="#7e9889" strokeWidth="2.5"/></>;break;
-    case 'bathtub':art=<>{face('#b7cbbf',y+7,h/2-1)}<rect x={x} y={y-15} width={w} height={h-4} rx="16" fill="#e1e8de"/><rect x={x+8} y={y-8} width={w-16} height={h-10} rx="12" fill="#b8d1c4"/><path d={`M${x+12} ${y-2}h${w-24}`} stroke="#f4f5e9"/></>;break;
-    case 'shower':art=<><rect x={x} y={y-15} width={w} height={h-3} rx="8" fill="#d4e3d8"/><path d={`M${x+10} ${y-8}h${w-20}M${x+10} ${y-8}v${h-18}M${x+10} ${y+8}h${w-20}`} stroke="#7fa492" strokeWidth="2"/><path d="M0-19q0-11 12-11" fill="none" stroke="#718e80" strokeWidth="2"/><path d="M10-27h10" stroke="#718e80" strokeWidth="2"/></>;break;
-    case 'washer':case 'dryer':art=<>{face('#94a89d',y+5,h/2)}<rect x={x} y={y-16} width={w} height="24" rx="3" fill="#c7d0c4"/><circle cy={y<-100?-2:-3} r={w/2-9} fill="#82978b"/><circle cy={y<-100?-2:-3} r={w/2-14} fill="#b8d0c4"/><path d={`M${x+8} ${y-11}h${w-16}`} stroke="#eef0de"/></>;break;
-    case 'coatRack':art=<>{face('#936d50',y+8,h/2)}<path d={`M0 ${y+10}v${h/2+12}M${x+7} ${y-18}h${w-14}`} stroke="#9a7554" strokeWidth="4"/><path d="M0-32v14m-12-7h24" stroke="#9a7554" strokeWidth="3"/><circle cx="-12" cy="-25" r="4" fill="#d2a574"/><circle cx="12" cy="-25" r="4" fill="#d2a574"/></>;break;
-    case 'sectional':art=<>{feet(w/2-10,h/2-2)}{face('#899b78',y+h-15,18)}<rect x={x+4} y={y-5} width={w-8} height={h-12} rx="5" fill="#b7c59e"/><rect x={x} y={y-20} width={w*.58} height="25" rx="5" fill="#9eaf87"/><rect x={x+w*.45} y={y-20} width={w*.55} height="25" rx="5" fill="#a8b894"/><path d={`M${x+8} ${y+7}h${w-16}M${x+w*.45} ${y-16}v${h-8}`} stroke="#819472"/></>;break;
-    case 'recliner':art=<>{feet(w/2-8,h/2-2)}{face('#937a64',y+5,h/2)}<rect x={x+3} y={y-22} width={w-6} height="31" rx="8" fill="#b29a7e"/><path d={`M${x+8} ${y-14}h${w-16}M${x+8} ${y+11}h${w-16}`} stroke="#d7c3a4"/><path d={`M${x+10} ${y+18}h${w-20}`} stroke="#826b57" strokeWidth="5"/></>;break;
-    case 'sideTable':case 'entryTable':art=<>{feet(w/2-8,h/2-2)}<ellipse className="sprite-front-face" cy="2" rx={w/2} ry={h/2-7} fill="#a77c57"/><ellipse cy="-7" rx={w/2} ry={h/2-7} fill="#d0aa7d"/><path d={`M${x+8} ${y-8}h${w-16}`} stroke="#efdfbd"/></>;break;
-    case 'fireplace':art=<>{face('#956b50',y+5,h/2)}<rect x={x} y={y-18} width={w} height={h-2} rx="2" fill="#b68a64"/><path d={`M${x+13} ${y-8}q${w/2-13} ${h-18} ${w-26} 0v${h-15}h${-(w-26)}Z`} fill="#5e5b4c"/><path d="M-12 4q12-22 24 0q-12 12-24 0" fill="#e1a45b"/></>;break;
-    case 'diningTable':case 'bar':art=<>{feet(w/2-15,8)}<ellipse className="sprite-front-face" cy="1" rx={w/2} ry={h/2-7} fill="#a77b56"/><ellipse cy="-7" rx={w/2} ry={h/2-7} fill="#d2ad7e"/><path d={`M${x+10} ${y-8}h${w-20}`} stroke="#f0dfbd"/>{type==='diningTable'&&<><circle cx="-25" cy="-8" r="6" fill="#e9dfc5"/><circle cx="0" cy="-8" r="6" fill="#e9dfc5"/><circle cx="25" cy="-8" r="6" fill="#e9dfc5"/></>}</>;break;
-    case 'pantry':case 'upperCabinet':case 'bathroomCabinet':case 'bookcase':art=<>{face('#956e50',y+6,h/2)}<rect x={x} y={y-16} width={w} height="23" rx="2" fill="#c7a177"/><path d={`M0 ${y-15}v${h-3}`} stroke="#96704f" strokeWidth="1.5"/>{type==='bookcase'&&[y-8,y+4].map((row,i)=><path key={i} d={`M${x+6} ${row}h${w-12}`} stroke="#8a684d" strokeWidth="3"/>)}{type==='upperCabinet'&&<path d={`M${x+8} ${y-7}h${w-16}`} stroke="#f0dfbd"/>}</>;break;
-    case 'coffeeCart':art=<>{feet(w/2-8,h/2-2)}<rect x={x} y={y-14} width={w} height="20" rx="2" fill="#c29a6e"/><path d={`M${x+8} ${y-6}h${w-16}M${x+10} ${y+8}v${h/2}m${w-20} 0V${y+8}`} stroke="#8e6b4d"/><circle cx="-15" cy="18" r="5" fill="#7d8d73"/><circle cx="15" cy="18" r="5" fill="#7d8d73"/></>;break;
-    case 'bunkBed':art=<>{feet(w/2-7,h/2-2)}{face('#a47b59',y+8,h/2)}<rect x={x} y={y-18} width={w} height="13" rx="2" fill="#c4a176"/><rect x={x} y={y+25} width={w} height="13" rx="2" fill="#c4a176"/><path d={`M${x+5} ${y-28}v${h+35}m${w-5} ${y-28}v${h+35}M${x+5} ${y+4}h${w-10}`} stroke="#a47b59" strokeWidth="3"/><path d={`M${x+8} ${y-14}h${w-16}M${x+8} ${y+29}h${w-16}`} stroke="#e9dfc5" strokeWidth="5"/></>;break;
-    case 'crib':art=<>{face('#a98260',y+6,h/2)}<rect x={x} y={y-14} width={w} height={h-4} rx="3" fill="#e0c39a"/><rect x={x+8} y={y-8} width={w-16} height={h-15} rx="4" fill="#f1ead8"/><path d={Array.from({length:5},(_,i)=>`M${x+10+i*12} ${y-12}v${h-4}`).join(' ')} stroke="#a98260" strokeWidth="2"/></>;break;
-    case 'hamper':case 'trashBin':art=<><path className="sprite-front-face" d={`M${x+5} ${y-12}q0 34 ${w-10} 0l-4-16H${x+9}Z`} fill={type==='trashBin'?'#9ca497':'#bba788'}/><ellipse cy={y-12} rx={w/2-5} ry="6" fill="#d4c3a2"/><path d={`M${x+8} ${y-19}h${w-16}`} stroke="#8f8068" strokeWidth="2"/></>;break;
-    case 'filingCabinet':case 'printer':art=<>{face('#89998d',y+5,h/2)}<rect x={x} y={y-15} width={w} height="22" rx="2" fill="#c5cec1"/><path d={`M${x+7} ${y-8}h${w-14}M${x+7} ${y+2}h${w-14}`} stroke="#7f8e82"/><circle cx="0" cy="-4" r="2" fill="#e7e5cf"/></>;break;
-    case 'towelRack':art=<><path d={`M${x+7} ${y-10}v${h-6}M${x+w-7} ${y-10}v${h-6}M${x+7} ${y-6}h${w-14}`} stroke="#9b9e84" strokeWidth="3"/><path d={`M${x+14} ${y-3}h${w-28}v14h${-(w-28)}Z`} fill="#d7e0d2"/></>;break;
-    case 'ironingBoard':art=<><path className="sprite-front-face" d={`M${x} 5q${w/2} -25 ${w} 0v8H${x}Z`} fill="#9bad86"/><path d={`M${x+14} ${y+7}l${w-22} -4m-${w/2} -4v${h/2+16}`} stroke="#7c8e70" strokeWidth="3"/><path d={`M${x+10} ${y-1}h${w-20}`} stroke="#d9e1c3"/></>;break;
-    case 'petBed':art=<><ellipse className="sprite-front-face" cy="4" rx={w/2} ry={h/2-6} fill="#a88972"/><ellipse cy="-2" rx={w/2-7} ry={h/2-12} fill="#d3b79b"/><path d={`M${x+8} ${y+1}h${w-16}`} stroke="#ecdbc1"/></>;break;
-    case 'petBowl':art=<><ellipse className="sprite-front-face" cy="4" rx={w/2} ry={h/2-5} fill="#b28f61"/><ellipse cy="-3" rx={w/2-5} ry={h/2-8} fill="#e2c891"/><ellipse cy="-4" rx={w/2-10} ry="5" fill="#8d9d72"/></>;break;
-    default:art=custom?<image href={custom.src} x={x} y={y} width={w} height={h} preserveAspectRatio="xMidYMid meet"/>:box('#c9cbb1');
+    default:art=custom?<image href={custom.src} x={x} y={y} width={w} height={h} preserveAspectRatio="xMidYMid meet"/>:furnitureIllustration(type,w,h)||box('#c9cbb1');
   }
   return <g className={`topdown-furniture sprite-${type}`} data-perspective={custom?'sticker':'three-quarter'} stroke="#69755c" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     {type!=='rug'&&!custom&&<ellipse className="sprite-ground-shadow" cy={h/2+2} rx={w*.47} ry="4" fill="#596344" opacity=".13" stroke="none"/>}
@@ -373,7 +336,7 @@ function recolorFurniture(node,type,finish){
   const props={};
   if(typeof node.props.fill==='string'&&/^#[a-f\d]{6}$/i.test(node.props.fill)&&!node.props.className?.includes('shadow')){
     const [r,g,b]=node.props.fill.match(/[a-f\d]{2}/gi).map(n=>parseInt(n,16));
-    const textile=['sofa','bed','rug'].includes(type)&&(g>r*.98&&g>b*1.03||r>210&&g>200&&b>170)||type==='chair'&&['#e4c694','#e3c795'].includes(node.props.fill)||type==='lamp'&&['#e8cd92','#f2dfad','#eddaaa'].includes(node.props.fill);
+    const textile=['sofa','bed','rug','sectional','recliner','officeChair','bunkBed','crib'].includes(type)&&(g>r*.98&&g>b*1.03||r>210&&g>200&&b>170)||['chair','diningChair','barStool'].includes(type)&&['#e4c694','#e3c795','#e1c89e'].includes(node.props.fill)||type==='ottoman'&&['#aa9072','#c7b08c'].includes(node.props.fill)||type==='lamp'&&['#e8cd92','#f2dfad','#eddaaa'].includes(node.props.fill);
     const accent=type==='books'&&g>r*.98&&g>b*1.02||['fridge','stove'].includes(type)&&['#9daf96','#c2ceb0','#8f9e90','#dce0d0'].includes(node.props.fill)||type==='kettle';
     const target=(textile||accent)?fabric:r>b*1.12&&g>b*1.04?wood:null;
     if(target)props.fill=materialColor(node.props.fill,target);
