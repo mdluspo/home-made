@@ -47,10 +47,32 @@ export const CATALOG = [
   { type: 'dryer', name: 'Dryer', category: 'Utility', color: '#c1c8b9', tag: 'Warm and cosy', w: 70, h: 70 },
   { type: 'coatRack', name: 'Coat rack', category: 'Entry', color: '#9d7d5e', tag: 'Drop your things here', w: 55, h: 105 },
   { type: 'shoeRack', name: 'Shoe rack', category: 'Entry', color: '#a78362', tag: 'A place for every pair', w: 115, h: 45 },
+  { type: 'sectional', name: 'Sectional sofa', category: 'Living room', color: '#9eaf87', tag: 'Room to stretch out', w: 220, h: 150 },
+  { type: 'recliner', name: 'Recliner', category: 'Living room', color: '#a88f75', tag: 'The best seat in the house', w: 95, h: 110 },
+  { type: 'sideTable', name: 'Side table', category: 'Living room', color: '#b58a60', tag: 'A spot for the little things', w: 65, h: 65 },
+  { type: 'fireplace', name: 'Fireplace', category: 'Living room', color: '#a47758', tag: 'Warmth for the room', w: 125, h: 55 },
+  { type: 'diningTable', name: 'Dining table', category: 'Dining', color: '#bd966b', tag: 'Gather around', w: 190, h: 105 },
+  { type: 'bar', name: 'Breakfast bar', category: 'Dining', color: '#ae835c', tag: 'Coffee and conversation', w: 180, h: 55 },
+  { type: 'pantry', name: 'Pantry', category: 'Kitchen', color: '#ad835d', tag: 'A home for ingredients', w: 85, h: 55 },
+  { type: 'upperCabinet', name: 'Wall cabinet', category: 'Kitchen', color: '#c3a078', tag: 'Keep the counters clear', w: 120, h: 42 },
+  { type: 'coffeeCart', name: 'Coffee cart', category: 'Kitchen', color: '#b58a62', tag: 'A little caffeine station', w: 75, h: 55 },
+  { type: 'bunkBed', name: 'Bunk bed', category: 'Bedroom', color: '#b99a73', tag: 'Double the sleeping space', w: 95, h: 145 },
+  { type: 'crib', name: 'Crib', category: 'Bedroom', color: '#c7aa82', tag: 'A gentle little nest', w: 95, h: 70 },
+  { type: 'hamper', name: 'Laundry hamper', category: 'Bedroom', color: '#b6a47f', tag: 'Keep laundry tucked away', w: 55, h: 55 },
+  { type: 'bookcase', name: 'Bookcase', category: 'Office', color: '#a97d58', tag: 'More room for good stories', w: 105, h: 42 },
+  { type: 'filingCabinet', name: 'Filing cabinet', category: 'Office', color: '#9ca99f', tag: 'Tame the paperwork', w: 55, h: 55 },
+  { type: 'printer', name: 'Printer', category: 'Office', color: '#aeb8ab', tag: 'For the practical bits', w: 65, h: 48 },
+  { type: 'bathroomCabinet', name: 'Bathroom cabinet', category: 'Bathroom', color: '#b59672', tag: 'Towels and toiletries', w: 85, h: 42 },
+  { type: 'towelRack', name: 'Towel rack', category: 'Bathroom', color: '#9b9e84', tag: 'Keep things fresh and dry', w: 65, h: 28 },
+  { type: 'trashBin', name: 'Trash bin', category: 'Utility', color: '#9ca497', tag: 'A place for the odds and ends', w: 48, h: 55 },
+  { type: 'ironingBoard', name: 'Ironing board', category: 'Utility', color: '#a3b38c', tag: 'Smooth out the day', w: 125, h: 42 },
+  { type: 'entryTable', name: 'Entry table', category: 'Entry', color: '#b28a62', tag: 'Welcome home', w: 135, h: 48 },
+  { type: 'petBed', name: 'Pet bed', category: 'Pets', color: '#b99d82', tag: 'A soft spot for a friend', w: 78, h: 65 },
+  { type: 'petBowl', name: 'Pet bowls', category: 'Pets', color: '#b7a06f', tag: 'Dinner for the furry ones', w: 55, h: 35 },
 ];
-const FOOTPRINTS={fence:[80,8],sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],cat:[32,24],coffeeTable:[72,45],tvStand:[95,34],ottoman:[45,36],bench:[80,32],television:[76,24],diningChair:[30,34],barStool:[26,32],kitchenIsland:[110,48],dishwasher:[42,34],microwave:[38,28],wardrobe:[90,34],dresser:[78,34],vanity:[66,36],desk:[88,38],officeChair:[34,36],toilet:[36,42],sink:[48,30],bathtub:[100,42],shower:[58,58],washer:[44,42],dryer:[44,42],coatRack:[30,42],shoeRack:[78,28]};
+const FOOTPRINTS={fence:[80,8],sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],cat:[32,24],coffeeTable:[72,45],tvStand:[95,34],ottoman:[45,36],bench:[80,32],television:[76,24],diningChair:[30,34],barStool:[26,32],kitchenIsland:[110,48],dishwasher:[42,34],microwave:[38,28],wardrobe:[90,34],dresser:[78,34],vanity:[66,36],desk:[88,38],officeChair:[34,36],toilet:[36,42],sink:[48,30],bathtub:[100,42],shower:[58,58],washer:[44,42],dryer:[44,42],coatRack:[30,42],shoeRack:[78,28],sectional:[145,65],recliner:[58,48],sideTable:[38,38],fireplace:[82,34],diningTable:[120,62],bar:[115,32],pantry:[55,34],upperCabinet:[78,28],coffeeCart:[48,34],bunkBed:[62,98],crib:[62,44],hamper:[34,34],bookcase:[68,28],filingCabinet:[36,38],printer:[42,28],bathroomCabinet:[55,28],towelRack:[42,18],trashBin:[30,32],ironingBoard:[82,28],entryTable:[88,30],petBed:[50,40],petBowl:[35,22]};
 export const furnitureFootprint=type=>FOOTPRINTS[type]||[70,70];
-const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,cat:9,coffeeTable:12,tvStand:16,ottoman:12,bench:12,television:14,diningChair:16,barStool:18,kitchenIsland:16,dishwasher:14,microwave:12,wardrobe:20,dresser:16,vanity:16,desk:14,officeChair:18,toilet:12,sink:12,bathtub:10,shower:8,washer:16,dryer:16,coatRack:34,shoeRack:12};
+const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,cat:9,coffeeTable:12,tvStand:16,ottoman:12,bench:12,television:14,diningChair:16,barStool:18,kitchenIsland:16,dishwasher:14,microwave:12,wardrobe:20,dresser:16,vanity:16,desk:14,officeChair:18,toilet:12,sink:12,bathtub:10,shower:8,washer:16,dryer:16,coatRack:34,shoeRack:12,sectional:22,recliner:20,sideTable:14,fireplace:18,diningTable:15,bar:14,pantry:18,upperCabinet:22,coffeeCart:16,bunkBed:42,crib:16,hamper:12,bookcase:26,filingCabinet:16,printer:12,bathroomCabinet:18,towelRack:15,trashBin:12,ironingBoard:14,entryTable:14,petBed:10,petBowl:6};
 export function furnitureVisualBounds(type){
   const [w,h]=furnitureFootprint(type),rise=FURNITURE_RISE[type]||0,extra=type==='lamp'?7:4;
   return {x:-w/2-extra,y:-h/2-rise-3,width:w+extra*2,height:h+rise+11};

@@ -33,7 +33,7 @@ import './projects.css';
 import {dividerControls,dividerPolylines} from './dividers.js';
 import './design.css';
 
-const CATEGORIES = [{ name: 'All pieces', icon: Grid2X2 }, { name: 'Furniture', icon: Armchair }, { name: 'Living room', icon: Armchair }, { name: 'Dining', icon: Coffee }, { name: 'Plants', icon: Sprout }, { name: 'Decor', icon: Flower2 }, { name: 'Lighting', icon: Lightbulb }, { name: 'Kitchen', icon: Coffee }, { name: 'Bedroom', icon: Moon }, { name: 'Bathroom', icon: House }, { name: 'Office', icon: BookOpen }, { name: 'Utility', icon: Settings2 }, { name: 'Entry', icon: House }];
+const CATEGORIES = [{ name: 'All pieces', icon: Grid2X2 }, { name: 'Furniture', icon: Armchair }, { name: 'Living room', icon: Armchair }, { name: 'Dining', icon: Coffee }, { name: 'Plants', icon: Sprout }, { name: 'Decor', icon: Flower2 }, { name: 'Lighting', icon: Lightbulb }, { name: 'Kitchen', icon: Coffee }, { name: 'Bedroom', icon: Moon }, { name: 'Bathroom', icon: House }, { name: 'Office', icon: BookOpen }, { name: 'Utility', icon: Settings2 }, { name: 'Entry', icon: House }, { name: 'Pets', icon: Heart }];
 const iconProps = { size: 19, strokeWidth: 1.7 };
 const ellipsePath=(a,b)=>{const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,rx=Math.abs(a.x-b.x)/2,ry=Math.abs(a.y-b.y)/2;return `M${cx-rx},${cy}a${rx},${ry} 0 1 0 ${rx*2},0a${rx},${ry} 0 1 0 ${-rx*2},0Z`;};
 function IconButton({ icon: Icon, title, active, className = '', ...props }) {
