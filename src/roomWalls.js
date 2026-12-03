@@ -296,7 +296,7 @@ function splitRenderEdges(edges){
 // A plan stroke can visibly meet a junction even when its endpoint is a few
 // pixels off its neighbour's centreline. Use that same junction in Decorate,
 // favouring an axis-aligned run so a horizontal divider remains horizontal.
-function decorateWallEdges(planEdges){
+export function decorateWallEdges(planEdges){
   const aligned=planEdges.map(edge=>{
     if(edge.exterior)return edge;
     const dx=edge.b.x-edge.a.x,dy=edge.b.y-edge.a.y;

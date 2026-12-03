@@ -4,7 +4,7 @@
 .cutout-tools button[aria-pressed=true]{background:#dce7cb;border-color:#8da676;color:#405934}
 .cutout-tools button:disabled{opacity:.45}
 .cutout-view{max-height:330px;min-height:100px;overflow:auto;border:1px solid #c7ceba;border-radius:7px;background-color:#f4f3eb;background-image:linear-gradient(45deg,#dce0d2 25%,transparent 25%),linear-gradient(-45deg,#dce0d2 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#dce0d2 75%),linear-gradient(-45deg,transparent 75%,#dce0d2 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}
-.cutout-stage{position:relative;min-width:100%}.cutout-stage canvas{display:block;width:100%;height:auto}.cutout-stage .cutout-original{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;max-height:none;max-width:none}
+.cutout-stage{position:relative;min-width:100%}.cutout-stage canvas{display:block;width:100%;height:auto}.cutout-stage .cutout-original{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;max-height:none;max-width:none}.cutout-restore-guide{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:.2;pointer-events:none}
 .cutout-view.tool-erase canvas,.cutout-view.tool-restore canvas{cursor:crosshair}
 .cutout-adjustments{display:flex;gap:15px;justify-content:space-between;flex-wrap:wrap;margin-top:8px;font-size:10px}.cutout-adjustments label{display:flex;align-items:center;gap:7px}.cutout-adjustments input{width:90px;accent-color:#819c67}
 .cutout-status{font-size:11px;color:#718860;line-height:1.6;margin:9px 0}.cutout-error{font-size:11px;color:#9b6956;margin:9px 0;line-height:1.6}

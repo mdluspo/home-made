@@ -3,7 +3,7 @@ import {Eraser,Eye,Paintbrush,Undo2} from 'lucide-react';
 import './cutout.css';
 
 export function CutoutEditor({src,original,onChange,disabled=false}){
-  const canvas=useRef(null),source=useRef(null),stroke=useRef(null),undo=useRef([]),lastExport=useRef(null);
+  const canvas=useRef(null),source=useRef(null),stroke=useRef(null),undo=useRef([]),lastExport=useRef(null),restoreLayer=useRef(null);
   const [tool,setTool]=useState('view'),[radius,setRadius]=useState(10),[zoom,setZoom]=useState(1),[compare,setCompare]=useState(false),[revision,setRevision]=useState(0);
   useEffect(()=>{
     if(!src||src===lastExport.current)return;
@@ -27,7 +27,14 @@ export function CutoutEditor({src,original,onChange,disabled=false}){
       ctx.globalCompositeOperation='destination-out';
       const gradient=ctx.createRadialGradient(p.x,p.y,p.r*.75,p.x,p.y,p.r);gradient.addColorStop(0,'#000');gradient.addColorStop(1,'#0000');ctx.fillStyle=gradient;ctx.fillRect(p.x-p.r,p.y-p.r,p.r*2,p.r*2);
     }else if(source.current){
-      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.clip();ctx.globalCompositeOperation='copy';ctx.drawImage(source.current,0,0,el.width,el.height);
+      const layer=restoreLayer.current||(restoreLayer.current=document.createElement('canvas'));
+      layer.width=el.width;layer.height=el.height;
+      const layerCtx=layer.getContext('2d');layerCtx.clearRect(0,0,layer.width,layer.height);layerCtx.drawImage(source.current,0,0,el.width,el.height);
+      layerCtx.globalCompositeOperation='destination-in';
+      const mask=layerCtx.createRadialGradient(p.x,p.y,p.r*.5,p.x,p.y,p.r);
+      mask.addColorStop(0,'#fff');mask.addColorStop(.82,'#fff');mask.addColorStop(1,'#0000');
+      layerCtx.fillStyle=mask;layerCtx.beginPath();layerCtx.arc(p.x,p.y,p.r,0,Math.PI*2);layerCtx.fill();
+      ctx.globalCompositeOperation='source-over';ctx.drawImage(layer,0,0);
     }
     ctx.restore();
   };
@@ -41,6 +48,7 @@ export function CutoutEditor({src,original,onChange,disabled=false}){
     </div>
     <div className={`cutout-view tool-${tool}`}>
       <div className="cutout-stage" style={{width:`${zoom*100}%`}}>
+        {tool==='restore'&&<img className="cutout-restore-guide" src={original} alt="Original image guide for restore"/>}
         <canvas ref={canvas} aria-label="Sticker cutout canvas" style={{visibility:compare?'hidden':'visible',touchAction:tool==='view'?'auto':'none'}} onPointerDown={e=>{
           if(disabled||compare||tool==='view')return;e.preventDefault();const el=canvas.current;undo.current.push(el.getContext('2d').getImageData(0,0,el.width,el.height));if(undo.current.length>6)undo.current.shift();el.setPointerCapture(e.pointerId);stroke.current=point(e);stamp(stroke.current);
         }} onPointerMove={e=>{

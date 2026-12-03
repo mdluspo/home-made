@@ -6,7 +6,7 @@ import {floorDescriptors} from './floors.js';
 import {LevelLabels} from './LevelLabels.jsx';
 import {StairObject} from './Stairs.jsx';
 import {orderedObjects} from './layers.js';
-import { combineDoorPairs, combineNearbyWindows, roomOpenings, roomWallEdges } from './roomWalls.js';
+import { combineDoorPairs, combineNearbyWindows, decorateWallEdges, roomOpenings, roomWallEdges } from './roomWalls.js';
 import {dividerControls,dividerPath,dividerPolylines,withDividerPoints} from './dividers.js';
 import {exteriorSegments} from './architecture.js';
 import {Fence} from './Fence.jsx';
@@ -91,7 +91,10 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
   const boundary=preview?.wallId==='boundary'?preview.points:home.boundary;
   const walls=home.walls.map(w=>w.id===preview?.wallId?withDividerPoints(w,preview.points):w);
   const rooms=useMemo(()=>findRooms({...home,boundary,walls}),[home.boundary,home.walls,preview]);
-  const alignedOpenings=useMemo(()=>roomOpenings({...home,boundary,walls},roomWallEdges({...home,boundary,walls})),[home,boundary,walls]);
+  const alignedOpenings=useMemo(()=>{
+    const source={...home,boundary,walls};
+    return roomOpenings(source,decorateWallEdges(roomWallEdges(source)));
+  },[home,boundary,walls]);
   const renderedOpenings=useMemo(()=>combineDoorPairs(combineNearbyWindows(alignedOpenings)),[alignedOpenings]);
   const rings=[...floorOutlines(home),...(home.holes||[])];
   const outline=rings.map(r=>linePath(r)+' Z').join(' ');

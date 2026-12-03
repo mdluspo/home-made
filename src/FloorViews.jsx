@@ -30,7 +30,16 @@ export function PreviousFloorBlueprint({home,level,draft}){
 export function BuildPlans({home,draftLevel,draft,...planProps}){
   const floors=useMemo(()=>floorDescriptors(home),[home]);
   return <g className="build-plans">
-    {floors.length?floors.map(f=><FloorPlan key={f.level} {...planProps} home={floorHome(home,f)} showObjects={false} hideLevelLabels/>):<FloorPlan {...planProps} home={home} showObjects={false} hideLevelLabels/>}
+    {floors.length?floors.map(f=>{
+      const floor=floorHome(home,f),layers=stackLayers(home,f.level),below=layers.adjacent&&layers.adjacent.level<f.level;
+      const stairs=below?floorHome(home,layers.adjacent).stairs.filter(s=>!s.toLevel||s.toLevel===f.level):[];
+      return <g key={f.level} className="build-floor-plan" data-level={f.level}>
+        <FloorPlan {...planProps} home={floor} showObjects={false} hideLevelLabels/>
+        {stairs.length>0&&<g className="previous-floor-stairs" data-source-level={layers.adjacent.level} opacity=".28" pointerEvents="none" aria-label={`Stairs from Level ${layers.adjacent.level}`}>
+          <title>Stairs from Level {layers.adjacent.level} — reference only</title>
+          {stairs.map(s=><StairObject key={`reference-${s.id}`} stair={{...s,x:s.x+layers.adjacentOffset.x,y:s.y+layers.adjacentOffset.y}}/>)}</g>}
+      </g>;
+    }):<FloorPlan {...planProps} home={home} showObjects={false} hideLevelLabels/>}
   </g>;
 }
 function stairVoid(stair,offset){

@@ -140,6 +140,7 @@ export default function App({workspace,notify,toast,setToast}) {
   const [busy, setBusy] = useState(false);
   const svgRef = useRef(), groupRef = useRef(), workspaceRef = useRef(), fileRef = useRef();
   const dragging = useRef(null), drawing = useRef(null), polygonDraft = useRef([]), latestPoint = useRef(position), keys = useRef(new Set()), latest = useRef({ home, mode, page });
+  const touchPanCandidate = useRef(null);
   const marqueeRef=useRef(null);
   const cameraDrag=useRef(null),suppressContextUntil=useRef(0);
   const visibleHome=preview?.home||home;
@@ -159,8 +160,8 @@ export default function App({workspace,notify,toast,setToast}) {
   },[selectedBlueprint,mode,selected,selectedWall,selection,home.blueprints]);
   const selectedItem = home.items.find(i => i.id === selected);
   const selectedMeta = selectedItem && (CATALOG.find(i => i.type === selectedItem.type) || home.custom.find(i => i.id === selectedItem.type));
-  const displayItems = [...(customTab ? [] : CATALOG), ...((customTab || page === 'stickers') ? home.custom.map(i => ({ ...i, type: i.id, category: 'My stickers', tag: 'Something uniquely yours' })) : [])].filter(i => (customTab || category === 'All pieces' || i.category === category) && i.name.toLowerCase().includes(query.toLowerCase()));
-  const libraryItems=(shelf==='stickers'?home.custom.map(i=>({...i,type:i.id,tag:'Something uniquely yours'})):CATALOG).filter(i=>(shelf==='stickers'||category==='All pieces'||i.category===category)&&i.name.toLowerCase().includes(query.toLowerCase()));
+  const displayItems = [...(customTab ? [] : CATALOG), ...((customTab || page === 'stickers') ? home.custom.map(i => ({ ...i, type: i.id, category: 'My stickers' })) : [])].filter(i => (customTab || category === 'All pieces' || i.category === category) && i.name.toLowerCase().includes(query.toLowerCase()));
+  const libraryItems=(shelf==='stickers'?home.custom.map(i=>({...i,type:i.id})):CATALOG).filter(i=>(shelf==='stickers'||category==='All pieces'||i.category===category)&&i.name.toLowerCase().includes(query.toLowerCase()));
   const closeModal = useCallback(() => setModal(null), []);
   useEffect(()=>{if(!floorContext)return;const close=e=>{if(!e.target.closest('.floor-context-menu'))setFloorContext(null);};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close);},[floorContext]);
 
@@ -290,6 +291,7 @@ export default function App({workspace,notify,toast,setToast}) {
     if(tool==='select'&&editable){
       const raw=pointFromEvent(e,true);
       marqueeRef.current={start:raw,end:raw,base:e.shiftKey?selection:emptySelection()};setMarquee(marqueeRef.current);
+      if(e.pointerType==='touch') touchPanCandidate.current={x:e.clientX,y:e.clientY};
       e.currentTarget.setPointerCapture(e.pointerId);
       if(!e.shiftKey){setSelection(emptySelection());setSelected(null);setSelectedWall(null);}
     }
@@ -299,6 +301,12 @@ export default function App({workspace,notify,toast,setToast}) {
       const d=cameraDrag.current,p=cameraPoint(e);
       if(Math.hypot(e.clientX-d.screen.x,e.clientY-d.screen.y)>4)d.moved=true;
       setCamera({x:d.camera.x+p.x-d.start.x,y:d.camera.y+p.y-d.start.y});return;
+    }
+    if(touchPanCandidate.current&&marqueeRef.current&&e.pointerType==='touch'&&Math.hypot(e.clientX-touchPanCandidate.current.x,e.clientY-touchPanCandidate.current.y)>10){
+      const p=cameraPoint(e);
+      marqueeRef.current=null;setMarquee(null);setSelected(null);setSelectedWall(null);setSelection(emptySelection());
+      cameraDrag.current={start:p,screen:{x:e.clientX,y:e.clientY},camera,moved:true,pointerId:e.pointerId};
+      touchPanCandidate.current=null;setPanning(true);
     }
     const p = pointFromEvent(e);
     if(mode==='decorate'&&tool==='fence'&&polygonDraft.current.length){setStroke([...polygonDraft.current,{x:Math.round(p.x/10)*10,y:Math.round(p.y/10)*10}]);return;}
@@ -341,6 +349,7 @@ export default function App({workspace,notify,toast,setToast}) {
     }
   };
   const onSceneUp = e => {
+    touchPanCandidate.current=null;
     if(cameraDrag.current){
       const d=cameraDrag.current;cameraDrag.current=null;setPanning(false);suppressContextUntil.current=performance.now()+400;
       if(svgRef.current.hasPointerCapture(d.pointerId))svgRef.current.releasePointerCapture(d.pointerId);
@@ -525,6 +534,12 @@ export default function App({workspace,notify,toast,setToast}) {
       else {setSitting(s=>!s);notify(near.type==='bed'?'Just five more minutes…':'Settle in. You’re home.');}
     } else notify('Walk closer to a chair, bed, or one of your little treasures.');
   },[role,commit,notify,workspace.toggleDoor]);
+  const holdExploreDirection = direction => {
+    if(mode!=='explore'||page!=='home') return;
+    keys.current.add(direction);
+    setSitting(false);
+  };
+  const releaseExploreDirection = direction => keys.current.delete(direction);
   useEffect(()=>{
     let wheelDelta=0,lastWheelTime=0;
     const onZoomKey=e=>{
@@ -568,6 +583,7 @@ export default function App({workspace,notify,toast,setToast}) {
       if(mode==='decorate'&&tool==='fence'&&e.key==='Enter'){e.preventDefault();finishFence();return;}
       if(mode==='decorate'&&tool==='fence'&&e.key==='Backspace'){e.preventDefault();polygonDraft.current=polygonDraft.current.slice(0,-1);setStroke([...polygonDraft.current]);return;}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&editable){e.preventDefault();e.shiftKey?redo():undo();return;}
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'&&editable){e.preventDefault();redo();return;}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&mode==='decorate'&&tool==='select'){e.preventDefault();duplicate();return;}
       if((e.key==='Delete'||e.key==='Backspace')&&mode!=='explore'&&page==='home'&&tool==='select'){e.preventDefault();removeSelected();}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'&&page==='home'&&mode!=='explore'){
@@ -650,6 +666,13 @@ export default function App({workspace,notify,toast,setToast}) {
     if(!editingStickerId||!editingStickerName.trim())return;
     commit(h=>({...h,custom:h.custom.map(s=>s.id===editingStickerId?{...s,name:editingStickerName.trim().slice(0,40)}:s)}));
     setEditingStickerId(null);setEditingStickerName('');notify('Sticker name updated.');
+  };
+  const deleteSticker=sticker=>{
+    if(!editable)return;
+    commit(h=>({...h,custom:h.custom.filter(s=>s.id!==sticker.id),items:h.items.filter(i=>i.type!==sticker.id)}));
+    if(editingStickerId===sticker.id){setEditingStickerId(null);setEditingStickerName('');}
+    if(selectedItem?.type===sticker.id)setSelected(null);
+    notify(`${sticker.name} was removed from your sticker book.`);
   };
   const moveLayer=direction=>{
     if(!selectedItem)return;
@@ -765,8 +788,14 @@ export default function App({workspace,notify,toast,setToast}) {
         {mode==='decorate'&&selectedItem&&furnitureBounds&&groupCount<=1&&!preview&&!panning&&<FurnitureToolbar key={selectedItem.id} item={selectedItem} bounds={furnitureBounds} groupRef={groupRef} workspaceRef={workspaceRef} viewKey={`${camera.x},${camera.y},${zoom}`} canEdit={editable} onAction={toolAction} onLock={()=>modifyItem(selectedItem.id,{locked:!selectedItem.locked})} onChange={CATALOG.some(c=>c.type===selectedItem.type)?values=>modifyItem(selectedItem.id,values):undefined}/>}
         {mode==='explore'&&nearItem&&<button className="interaction-prompt" onClick={interact}><kbd>E</kbd>{sitting?'Get comfortable':nearItem.type==='bed'?'Rest a little':nearItem.type==='cat'?'Say hello':nearItem.type==='art'?'Take a closer look':nearItem.type==='kettle'?'A cup of tea':'Take a seat'}</button>}
         {mode==='explore'&&nearTravel&&<button className="interaction-prompt stair-travel-prompt" onClick={interact}><kbd>E</kbd>Go to Level {nearTravel.level}</button>}
+        {mode==='explore'&&<div className="explore-touch-pad" aria-label="Touch movement controls">
+          <button aria-label="Walk up" onPointerDown={()=>holdExploreDirection('w')} onPointerUp={()=>releaseExploreDirection('w')} onPointerCancel={()=>releaseExploreDirection('w')} onPointerLeave={()=>releaseExploreDirection('w')}><ArrowUp size={19}/></button>
+          <button aria-label="Walk left" onPointerDown={()=>holdExploreDirection('a')} onPointerUp={()=>releaseExploreDirection('a')} onPointerCancel={()=>releaseExploreDirection('a')} onPointerLeave={()=>releaseExploreDirection('a')}><ArrowLeft size={19}/></button>
+          <button aria-label="Walk down" onPointerDown={()=>holdExploreDirection('s')} onPointerUp={()=>releaseExploreDirection('s')} onPointerCancel={()=>releaseExploreDirection('s')} onPointerLeave={()=>releaseExploreDirection('s')}><ArrowDown size={19}/></button>
+          <button aria-label="Walk right" onPointerDown={()=>holdExploreDirection('d')} onPointerUp={()=>releaseExploreDirection('d')} onPointerCancel={()=>releaseExploreDirection('d')} onPointerLeave={()=>releaseExploreDirection('d')}><ArrowRight size={19}/></button>
+        </div>}
         {!home.boundary.length&&!stroke.length&&<div className="empty-game-prompt"><div className="empty-plan-mark"><Square size={42} strokeWidth={1}/><Pencil size={24} strokeWidth={1.4}/></div><h1>Your home starts here.</h1><p>Draw your first room. Make the rest your own.</p><span>Drag to draw a rectangle, or choose a custom outline</span></div>}
-<div className="game-canvas-controls"><SketchFrame/><RulerMarks/><IconButton title="Undo (Ctrl+Z)" icon={Undo2} disabled={!history.past.length||!editable} onClick={undo}/><IconButton title="Redo (Ctrl+Shift+Z)" icon={Redo2} disabled={!history.future.length||!editable} onClick={redo}/><span className="control-divider"/><IconButton title="Show placement grid" icon={Grid2X2} active={home.grid} disabled={!buildable} onClick={()=>commit(h=>({...h,grid:!h.grid}))}/><span className="control-divider"/><IconButton title="Zoom out" icon={Minus} disabled={zoom<=.2} onClick={()=>adjustZoom(-1)}/><button className="zoom-value" title="Reset view" onClick={()=>{setZoom(1);setCamera({x:0,y:0});}}>{Math.round(zoom*100)}%</button><IconButton title="Zoom in" icon={Plus} disabled={zoom>=3} onClick={()=>adjustZoom(1)}/><span className="control-divider"/><IconButton title="Full screen" icon={Expand} onClick={()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>notify('Full screen is unavailable in this browser.'));}}/></div>
+<div className="game-canvas-controls"><SketchFrame/><RulerMarks/><IconButton title="Undo (Ctrl+Z)" icon={Undo2} disabled={!history.past.length||!editable} onClick={undo}/><IconButton title="Redo (Ctrl+Y or Ctrl+Shift+Z)" icon={Redo2} disabled={!history.future.length||!editable} onClick={redo}/><span className="control-divider"/><IconButton title="Show placement grid" icon={Grid2X2} active={home.grid} disabled={!buildable} onClick={()=>commit(h=>({...h,grid:!h.grid}))}/><span className="control-divider"/><IconButton title="Zoom out" icon={Minus} disabled={zoom<=.2} onClick={()=>adjustZoom(-1)}/><button className="zoom-value" title="Reset view" onClick={()=>{setZoom(1);setCamera({x:0,y:0});}}>{Math.round(zoom*100)}%</button><IconButton title="Zoom in" icon={Plus} disabled={zoom>=3} onClick={()=>adjustZoom(1)}/><span className="control-divider"/><IconButton title="Full screen" icon={Expand} onClick={()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>notify('Full screen is unavailable in this browser.'));}}/></div>
         {mode==='build'&&<div className="plan-scale"><span/><small>1 m</small><span>TOP VIEW / LEVEL {activeLevel}</span></div>}
         {mode==='build'&&tool==='select'&&selectedFloorSections.length>0&&<div className="wall-inspector floor-area-inspector" role="region" aria-label="Floor area settings"><strong>Floor area</strong><label><input type="checkbox" checked={selectedFloorSections.every(s=>s.open)} onChange={e=>{const open=e.target.checked;commit(h=>({...h,sections:h.sections.map(s=>selectedFloorSections.some(t=>t.id===s.id)?{...s,open}:s)}));}}/>Open area (no outside walls)</label><small>Keep the floor. Add wooden fences in Furnish.</small></div>}
         {mode==='build'&&selectedWallData&&tool==='select'&&<div className="wall-inspector" role="region" aria-label="Wall settings"><strong>Wall settings</strong><label>Width <input type="range" min="3" max="20" step="1" value={selectedWallData.thickness||7} onChange={e=>commit(h=>setWallThickness(h,selectedWallData.id,e.target.value))}/><span>{selectedWallData.thickness||7}</span></label><button onClick={()=>commit(h=>setWallThickness(h,selectedWallData.id,7))}>Reset default</button></div>}
@@ -786,7 +815,7 @@ export default function App({workspace,notify,toast,setToast}) {
             {shelf==='collection'&&<div className="category-chips">{CATEGORIES.map(({name,icon:Icon})=><button key={name} className={category===name?'active':''} onClick={()=>setCategory(name)}><Icon size={13} strokeWidth={1.7}/>{name}</button>)}</div>}
             <div className="catalog-section-label"><span>{shelf==='stickers'?'YOUR UPLOADS':category==='All pieces'?'ALL FURNITURE':category.toUpperCase()}</span><span>{libraryItems.length} pieces</span></div>
             <div className="furniture-catalog">
-              {libraryItems.map(item=><FurnitureCard key={item.type} item={item} selected={selectedItem?.type===item.type} editable={editable} onPlace={()=>addItem(item.type)} onRename={()=>openRenameSticker(item)} onRefine={()=>refineSticker(item)}/>)}
+              {libraryItems.map(item=><FurnitureCard key={item.type} item={item} selected={selectedItem?.type===item.type} editable={editable} onPlace={()=>addItem(item.type)} onRename={()=>openRenameSticker(item)} onRefine={()=>refineSticker(item)} onDelete={()=>deleteSticker(item)}/>)}
               {!libraryItems.length&&<div className="catalog-empty"><Leaf/><h3>{shelf==='stickers'?'A little room for you':'Nothing here just yet'}</h3><p>{shelf==='stickers'?'Turn your favorite pictures into one-of-a-kind stickers.':'Try another search or category.'}</p>{shelf==='stickers'&&<button className="text-button" onClick={()=>fileRef.current.click()}>Add your first sticker<Plus size={14}/></button>}</div>}
             </div>
             <button className="upload-card" onClick={()=>editable?fileRef.current.click():notify('Open an editable project to add stickers.')}><span className="upload-icon"><ImagePlus size={24} strokeWidth={1.5}/></span><span><strong>From your photos</strong><small>Upload a photo. Make it a sticker.</small></span><Plus size={17}/></button>
