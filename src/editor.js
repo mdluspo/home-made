@@ -59,7 +59,7 @@ export function selectionBounds(home,s,mode='build'){
   }
   for(const i of home.items)if(s.items.includes(i.id)){
     const meta=CATALOG.find(c=>c.type===i.type)||home.custom?.find(c=>c.id===i.type),w=(meta?.w||100)*.5,h=(meta?.h||100)*.35;
-    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?{x:-w/2,y:-h/2,width:w,height:h}:furnitureVisualBounds(i.type),angle=(i.rotation||0)*Math.PI/180;
+    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?{x:-w/2,y:-h/2,width:w,height:h}:furnitureVisualBounds(i.type,i),angle=(i.rotation||0)*Math.PI/180;
     for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]])points.push({x:i.x+(x*Math.cos(angle)-y*Math.sin(angle))*i.scale,y:i.y+(x*Math.sin(angle)+y*Math.cos(angle))*i.scale});
   }
   if(!points.length)return null;

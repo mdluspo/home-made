@@ -1,5 +1,5 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import { ArrowDown,ArrowUp,Check,ChevronRight,Copy,FlipHorizontal2,MousePointer2,RotateCcw,RotateCw } from 'lucide-react';
+import { ArrowDown,ArrowUp,Check,ChevronRight,Copy,FlipHorizontal2,MousePointer2,RotateCw } from 'lucide-react';
 import {StairGlyph} from './Stairs.jsx';
 import {STAIR_TYPES} from './stairs.js';
 import {BlueprintIcon} from './Blueprints.jsx';
@@ -45,7 +45,7 @@ function ToolGroup({group,tool,choose,open,setOpen,hover}){
     {open&&<div className="tool-flyout" role="menu" aria-label={group.name}><span className="tool-flyout-heading">{group.name}</span>{group.options.map(o=><button key={o.id} role="menuitemradio" aria-checked={current.id===o.id} className={current.id===o.id?'chosen':''} onClick={()=>select(o.id)}><ToolGlyph kind={o.id}/><span><strong>{o.name}</strong><small>{o.hint}</small></span>{current.id===o.id&&<Check size={13}/>}</button>)}</div>}
   </div>;
 }
-export function Toolbox({mode,tool,onChoose,canEdit,hasSelection,onAction,locked,outlineEditMode='resize',onOutlineEditMode,onAddBlueprint,canAddBlueprint}){
+export function Toolbox({mode,tool,onChoose,canEdit,hasSelection,hasRotationToolbar=false,onAction,locked,outlineEditMode='resize',onOutlineEditMode,onAddBlueprint,canAddBlueprint}){
   const [open,setOpen]=useState(null),[hover,setHover]=useState(null);const ref=useRef();
   useEffect(()=>{setOpen(null);setHover(null);},[mode]);
   useLayoutEffect(()=>{
@@ -61,7 +61,7 @@ export function Toolbox({mode,tool,onChoose,canEdit,hasSelection,onAction,locked
     place();const observer=new ResizeObserver(place);observer.observe(rail);
     window.addEventListener('resize',place);window.visualViewport?.addEventListener('resize',place);
     return()=>{observer.disconnect();window.removeEventListener('resize',place);window.visualViewport?.removeEventListener('resize',place);};
-  },[open,mode]);
+  },[open,mode,hasRotationToolbar]);
   useEffect(()=>{const click=e=>{if(!ref.current?.contains(e.target))setOpen(null);};const key=e=>{if(e.key==='Escape')setOpen(null);};document.addEventListener('pointerdown',click);document.addEventListener('keydown',key);return()=>{document.removeEventListener('pointerdown',click);document.removeEventListener('keydown',key);};},[]);
   const reveal=e=>{const group=e.target.closest('[data-tool-group]');if(group)setHover(group.dataset.toolGroup);};
   return <div ref={ref} className="tool-rail" role="toolbar" aria-label="Editor tools" onPointerOver={reveal} onPointerLeave={()=>setHover(null)} onFocusCapture={reveal} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setHover(null);}}>
@@ -74,10 +74,10 @@ export function Toolbox({mode,tool,onChoose,canEdit,hasSelection,onAction,locked
     <span className="rail-divider"/>
     {mode==='build'?<>{GROUPS.map(group=><ToolGroup key={group.id} group={group} tool={tool} choose={onChoose} open={open===group.id} setOpen={setOpen} hover={hover}/>)}<span className="rail-divider"/><div data-tool-group="blueprint" className={`tool-group ${hover==='blueprint'?'tab-exposed':''}`}><button className="icon-button" type="button" aria-label="Place a reference blueprint" disabled={!canEdit||!canAddBlueprint} onClick={()=>{onAddBlueprint?.();setOpen(null);}}><BlueprintIcon/></button><ToolLabel>Blueprint</ToolLabel></div></>:<>
       <div data-tool-group="transform" className={`tool-group ${open==='transform'?'is-open':''} ${hover==='transform'?'tab-exposed':''}`}>
-        <button className="icon-button" aria-label="Rotate selected pieces" disabled={!hasSelection||locked||!canEdit} onClick={()=>onAction('rotate')}><RotateCw size={19}/></button>
+        {hasRotationToolbar?<button type="button" className="icon-button" aria-label="Transform selected pieces" aria-haspopup="menu" aria-expanded={open==='transform'} onClick={()=>setOpen(open==='transform'?null:'transform')}><FlipHorizontal2 size={19}/></button>:<button type="button" className="icon-button" aria-label="Rotate selected pieces" disabled={!hasSelection||locked||!canEdit} onClick={()=>onAction('rotate')}><RotateCw size={19}/></button>}
         <button className="tool-group-arrow" aria-label="Transform options" aria-haspopup="menu" aria-expanded={open==='transform'} onClick={()=>setOpen(open==='transform'?null:'transform')}><ChevronRight size={12}/></button>
         <ToolLabel>Transform</ToolLabel>
-        {open==='transform'&&<div className="tool-flyout" role="menu" aria-label="Transform"><span className="tool-flyout-heading">Transform</span>{[{id:'rotate',name:'Rotate clockwise',Icon:RotateCw},{id:'rotateBack',name:'Rotate counterclockwise',Icon:RotateCcw},{id:'flip',name:'Flip horizontally',Icon:FlipHorizontal2},{id:'duplicate',name:'Duplicate',Icon:Copy}].map(({id,name,Icon})=><button key={id} role="menuitem" disabled={!hasSelection||!canEdit} onClick={()=>{onAction(id);setOpen(null);}}><Icon size={19}/><span><strong>{name}</strong></span></button>)}</div>}
+        {open==='transform'&&<div className="tool-flyout" role="menu" aria-label="Transform"><span className="tool-flyout-heading">Transform</span>{[{id:'flip',name:'Flip horizontally',Icon:FlipHorizontal2},{id:'duplicate',name:'Duplicate',Icon:Copy}].map(({id,name,Icon})=><button key={id} role="menuitem" disabled={!hasSelection||!canEdit} onClick={()=>{onAction(id);setOpen(null);}}><Icon size={19}/><span><strong>{name}</strong></span></button>)}</div>}
       </div>
       <div data-tool-group="layers" className={`tool-group ${open==='layers'?'is-open':''} ${hover==='layers'?'tab-exposed':''}`}>
         <button className="icon-button" aria-label="Bring forward" disabled={!hasSelection||!canEdit} onClick={()=>onAction('forward')}><ArrowUp size={19}/></button>

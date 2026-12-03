@@ -10,6 +10,8 @@ import {fenceBounds} from './fences.js';
 import clipping from 'polygon-clipping';
 import {WOOD_FINISHES,FABRIC_FINISHES,materialColor} from './design.js';
 import {furnitureIllustration} from './FurnitureIllustrations.jsx';
+import {furnitureAngle,furnitureGeometry} from './furnitureGeometry.js';
+import {FurniturePerspective} from './FurniturePerspective.jsx';
 
 const pathOf=points=>'M'+points.map(p=>`${p.x},${p.y}`).join(' L');
 // Height always rises in screen Y; rotating a wall never rotates its verticals.
@@ -324,9 +326,12 @@ export function TopDownFurniture({type,custom,finish,item}){
     </>;break;
     default:art=custom?<image href={custom.src} x={x} y={y} width={w} height={h} preserveAspectRatio="xMidYMid meet"/>:furnitureIllustration(type,w,h)||box('#c9cbb1');
   }
+  const finishedArt=finish&&!custom?recolorFurniture(art,type,finish):art;
+  const mesh=!custom&&furnitureAngle(item)!==0?furnitureGeometry(type,w,h):null;
+  if(mesh)return <FurniturePerspective type={type} item={{...item,finish}} mesh={mesh} art={finishedArt} w={w} h={h}/>;
   return <g className={`topdown-furniture sprite-${type}`} data-perspective={custom?'sticker':'three-quarter'} stroke="#69755c" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     {type!=='rug'&&!custom&&<ellipse className="sprite-ground-shadow" cy={h/2+2} rx={w*.47} ry="4" fill="#596344" opacity=".13" stroke="none"/>}
-    {finish&&!custom?recolorFurniture(art,type,finish):art}
+    {finishedArt}
   </g>;
 }
 
@@ -354,6 +359,6 @@ export function TopDownCharacter(props){
 }
 
 export function FurnitureSelection({item,onResize}){
-  const b=item.type==='fence'?fenceBounds(item):furnitureVisualBounds(item.type),x=b.x-3,y=b.y-3,w=b.width+6,h=b.height+6;
+  const b=item.type==='fence'?fenceBounds(item):furnitureVisualBounds(item.type,item),x=b.x-3,y=b.y-3,w=b.width+6,h=b.height+6;
   return <g stroke="#5d7e48" strokeWidth="2"><rect x={x} y={y} width={w} height={h} stroke="#fffdf1" strokeWidth="5" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke" pointerEvents="none"/><rect x={x} y={y} width={w} height={h} className="selection-box" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke"/>{[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(([cx,cy],i)=><rect key={i} x={cx-4} y={cy-4} width="8" height="8" fill="#fffdf1" vectorEffect="non-scaling-stroke" className="resize-handle" style={{cursor:gameCursor(i%2===0?'nwse-resize':'nesw-resize')}} onPointerDown={e=>onResize(e,item)}/>)}</g>;
 }

@@ -117,6 +117,16 @@ test('built-in furniture uses three-quarter overhead art with visible fronts and
   assert.match(render(TopDownFurniture,{type:'custom',custom:{src:'data:image/png;base64,dGVzdA=='}}),/<image/);
 });
 
+test('all furniture renders finite raised views in every rotation and mirror direction',()=>{
+  for(const {type} of CATALOG.filter(c=>c.type!=='fence'))for(const rotation of [45,90,135,180,225,270,315])for(const flipped of [false,true]){
+    const finish={wood:'walnut',fabric:'blue'};
+    const markup=render(TopDownFurniture,{type,item:{type,rotation,flipped,finish},finish});
+    assert.match(markup,new RegExp(`data-view-angle="${rotation}"`),type);
+    assert.match(markup,/furniture-volume/);
+    assert.doesNotMatch(markup,/NaN|Infinity|undefined|<image/,type);
+  }
+});
+
 test('exploration places the character directly in the plan coordinate system',()=>{
   const markup=render(TopDownCharacter,{x:350,y:260,color:'#aabb88',name:'Old name',sitting:true});
   assert.match(markup,/transform="translate\(350 260\)"/);

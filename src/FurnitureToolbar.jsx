@@ -1,5 +1,5 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowDown,ArrowUp,Copy,FlipHorizontal2,LockKeyhole,RotateCcw,RotateCw,Palette} from 'lucide-react';
+import {ArrowDown,ArrowUp,Copy,FlipHorizontal2,LockKeyhole,RotateCw,Palette} from 'lucide-react';
 import {SketchFrame} from './SketchFrame.jsx';
 import {FinishPicker} from './DesignControls.jsx';
 
@@ -34,9 +34,8 @@ export function FurnitureToolbar({item,bounds,groupRef,workspaceRef,viewKey,onAc
     <SketchFrame/>
     {button('backward','Send backward',ArrowDown)}{button('forward','Bring forward',ArrowUp)}
     <span className="furniture-tool-divider"/>
-    {button('rotateBack','Rotate counterclockwise 45°',RotateCcw)}
+    {button('rotate','Rotate 45°',RotateCw)}
     <output className="furniture-angle" aria-label="Furniture rotation">{Math.round(item.rotation||0)}°</output>
-    {button('rotate','Rotate clockwise 45°',RotateCw)}
     {button('flip','Flip horizontally',FlipHorizontal2)}
     <span className="furniture-tool-divider"/>
     {button('duplicate','Duplicate piece',Copy)}

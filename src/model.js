@@ -3,6 +3,7 @@ import {validateDesign} from './design.js';
 import {dividerControls,dividerId,dividerPoints,dividerPolylines} from './dividers.js';
 import {exteriorSegments} from './architecture.js';
 import {fenceWorldPoints,fenceLength,MAX_FENCE_LENGTH} from './fences.js';
+import {furnitureAngle,furnitureGeometry,furnitureGeometryBounds} from './furnitureGeometry.js';
 
 export const CATALOG = [
   { type:'fence',name:'Wooden fence',category:'Decor',color:'#bb966d',tag:'Click corners, double-click to finish',w:150,h:65 },
@@ -70,8 +71,9 @@ export const CATALOG = [
 const FOOTPRINTS={fence:[80,8],sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],coffeeTable:[72,45],tvStand:[95,34],ottoman:[45,36],bench:[80,32],television:[76,24],diningChair:[30,34],barStool:[26,32],kitchenIsland:[110,48],dishwasher:[42,34],microwave:[52,28],wardrobe:[90,34],dresser:[78,34],vanity:[66,36],desk:[88,38],officeChair:[34,36],toilet:[36,42],sink:[48,30],bathtub:[100,42],shower:[58,58],washer:[44,42],dryer:[44,42],coatRack:[30,42],shoeRack:[78,28],sectional:[145,65],recliner:[58,48],sideTable:[38,38],fireplace:[82,34],diningTable:[120,62],bar:[115,32],pantry:[55,34],upperCabinet:[78,28],coffeeCart:[48,34],bunkBed:[62,98],crib:[62,44],hamper:[34,34],bookcase:[68,28],filingCabinet:[36,38],printer:[42,28],bathroomCabinet:[55,28],towelRack:[42,18],trashBin:[30,32],ironingBoard:[82,28],entryTable:[88,30]};
 export const furnitureFootprint=type=>FOOTPRINTS[type]||[70,70];
 const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,coffeeTable:12,tvStand:16,ottoman:12,bench:12,television:34,diningChair:16,barStool:18,kitchenIsland:16,dishwasher:24,microwave:12,wardrobe:40,dresser:16,vanity:44,desk:14,officeChair:25,toilet:22,sink:12,bathtub:10,shower:32,washer:24,dryer:24,coatRack:38,shoeRack:12,sectional:22,recliner:20,sideTable:14,fireplace:35,diningTable:15,bar:14,pantry:40,upperCabinet:28,coffeeCart:28,bunkBed:42,crib:16,hamper:19,bookcase:35,filingCabinet:32,printer:27,bathroomCabinet:18,towelRack:15,trashBin:19,ironingBoard:14,entryTable:14};
-export function furnitureVisualBounds(type){
+export function furnitureVisualBounds(type,item={}){
   const [w,h]=furnitureFootprint(type),rise=FURNITURE_RISE[type]||0,extra=type==='lamp'?7:4;
+  if(furnitureAngle(item)!==0){const mesh=furnitureGeometry(type,w,h);if(mesh)return furnitureGeometryBounds(mesh,item);}
   return {x:-w/2-extra,y:-h/2-rise-3,width:w+extra*2,height:h+rise+11};
 }
 export const makeId = () => globalThis.crypto.randomUUID();
