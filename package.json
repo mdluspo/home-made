@@ -16,8 +16,7 @@
     "onnxruntime-web": "1.21.0",
     "polygon-clipping": "^0.15.7",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "ws": "^8.18.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "vite": "^6.3.0"

@@ -13,7 +13,7 @@ function complex(count=12){
   return normalizePlan({...initialHome(),sections:Array.from({length:count},(_,i)=>({id:`floor-${i}`,level:i+1,points:rectangleFromPoints({x:100+i*800,y:200},{x:700+i*800,y:650})})),stairs:[{id:'stair',kind:'quarter-landing',x:500,y:450,rotation:0,scale:1,toLevel:2}],items:[{id:'sofa-1',type:'sofa',x:300,y:400,scale:1,rotation:0},{id:'sofa-2',type:'sofa',x:1100,y:400,scale:1,rotation:0}]});
 }
 const require=createRequire(import.meta.url);
-const bundle=await build({entryPoints:[fileURLToPath(new URL('../src/FloorViews.jsx',import.meta.url))],bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'external-ui',setup(build){build.onResolve({filter:/^(react|lucide-react)$/},args=>({path:pathToFileURL(require.resolve(args.path)).href,external:true}));}}]});
+const bundle=await build({entryPoints:[fileURLToPath(new URL('../src/FloorViews.jsx',import.meta.url))],bundle:true,platform:'node',format:'esm',write:false,loader:{'.css':'empty'},plugins:[{name:'external-ui',setup(build){build.onResolve({filter:/^(react|lucide-react)$/},args=>({path:pathToFileURL(require.resolve(args.path)).href,external:true}));}}]});
 // Resolve UI dependencies as files; bundling CommonJS icons into a data URL
 // would leave a dynamic require("react") that cannot run in an ES module.
 const code=bundle.outputFiles[0].text;

@@ -1,52 +1,29 @@
 # Deploying Home, Made
 
-The Vite website can run on Vercel. The current world server stores players and houses in a JSON file and broadcasts live changes within one Node process. Run that server as one persistent instance with a persistent disk; a static Vite deployment does not run it. Do not run this file-based world on ephemeral function storage or multiple replicas.
+Home, Made is a single-player project app. Username login, project saving, Build, Decorate, Explore, and project sharing work without a world server, WebSockets, or a hosted database.
 
-## Current Vercel site: connect the missing backend
+## Vercel
 
-The website is `https://home-made-ecru.vercel.app`. On inspection, both `/api/health` and `POST /api/session` returned Vercel's `404 NOT_FOUND`. The website deployed successfully; the world API is not present at that address. Rebuilding this static website alone does not start the world server.
+1. Commit and push the application changes.
+2. Use the Vite framework preset, build command `npm run build`, and output directory `dist` (configured in `vercel.json`).
+3. Remove the old `VITE_WORLD_URL` environment variable if it was added. It is no longer used.
+4. Redeploy the Vercel project. No Render service or persistent server is required.
 
-The included `render.yaml` prepares a single Node service in Singapore with a 1 GB persistent disk, health checks, and the correct allowed website origin. **Deploying this Blueprint creates paid resources.** Review [Render's pricing](https://render.com/pricing) before confirming creation; [persistent disks require a paid service](https://render.com/docs/disks). No cloud resources have been created by adding this file.
+## Projects and sharing
 
-1. Commit and push `render.yaml` and the application changes to the GitHub repository.
-2. In Render, choose **New → Blueprint**, connect `mdluspo/home-made`, review the service and disk, and deploy it. See [Render Blueprints](https://render.com/docs/infrastructure-as-code).
-3. Copy the service's actual HTTPS URL from Render. Do not assume the service name determines the final URL.
-4. Open `https://YOUR-ACTUAL-SERVER/api/health` and confirm it returns `{"service":"home-made","ready":true}`.
-5. In this Vercel project's **Settings → Environment Variables**, set `VITE_WORLD_URL` to that actual HTTPS server URL for **Production**. No `/api` suffix and no `localhost` address.
-6. Redeploy the Vercel website, then join at `https://home-made-ecru.vercel.app`.
+- Enter a username to open the project library. This is a local profile, not a password-protected account.
+- Projects and avatar preferences save in IndexedDB on this browser, grouped by username. Signing in with the same username on a different device does not transfer them.
+- Create a new project or open a saved project for editing or viewing.
+- Invite creates a compressed snapshot link. View-only links open in Explore; editable links open an independent editable copy. Later edits do not update an existing shared link.
+- Links contain the project data in the URL fragment. Large image-heavy projects may exceed the link size limit; download a project file and use Open project file instead.
+- Download project files to keep backups or transfer projects between devices. Clearing site storage removes local projects.
 
-The backend starts a new empty hosted world unless you migrate an existing world as described below. Browser drafts stay on their existing device. If you use a different backend host, keep the same environment settings and persistent disk arrangement.
+## Optional background removal
 
-## World server
+The browser remover works without API keys. To enable the optional hosted remover, add `LEONARDO_API_KEY` or `REMOVE_BG_API_KEY` in Vercel Environment Variables and redeploy. The included `api/background-removal.js` is a Vercel Function; keys never go into the browser bundle. Without a provider, the browser remover is used automatically.
 
-Use a Node web service on a host with persistent disks (or your own server):
+## Local development
 
-- Node version: 22 or newer.
-- Install/build command: `npm ci && npm run build`.
-- Start command: `npm start`.
-- Instances: one. Enable WebSocket connections; forward `/live` to the same process as `/api`.
-- Set `WORLD_DATA_DIR` to the mounted persistent directory, for example `/var/data/home-made`.
-- Set `ALLOWED_ORIGINS` to your exact Vercel production origin, for example `https://your-project.vercel.app`. Add a custom domain or preview origin with commas if needed. Wildcards are not accepted.
-- Let the host supply `PORT`.
-- Optionally set `LEONARDO_API_KEY` or `REMOVE_BG_API_KEY` on this server. These keys must never have a `VITE_` prefix.
+Run `npm ci` and `npm run dev`, then open http://localhost:3000. Use `npm run build` and `npm start` to check the production build.
 
-Visit `https://YOUR-SERVER/api/health`. It should return `{"service":"home-made","ready":true}`. An HTML page or 404 means the Node API is not being reached.
-
-To carry local houses over, stop the local server, back up `data/world.json`, and copy it to `world.json` in the persistent directory **before** starting the hosted server. Do not commit this file or overwrite an existing live world.
-
-## Vercel website
-
-1. Keep the Vite framework preset. The included `vercel.json` builds the frontend into `dist`.
-2. In Project Settings → Environment Variables, add `VITE_WORLD_URL=https://YOUR-SERVER` for Production (and Preview if desired). Use HTTPS with no `/api` suffix.
-3. Redeploy. Vite embeds this public address at build time, so changing it requires a new build.
-4. Open the Vercel URL. The username screen appears first on each page load, including when a username is remembered. The game opens only after the live server confirms the connection.
-5. Join from a second tab with a different username, then walk outside and check both players can see each other. Claim a lot, build, refresh, and join with the same username to verify persistence.
-
-The world server can also host the complete website itself with `npm start`; in that setup leave `VITE_WORLD_URL` empty.
-
-## Troubleshooting
-
-- Login reports unavailable: check `/api/health` on the world server and confirm the Vercel build contains the correct `VITE_WORLD_URL`.
-- Login cannot connect after the API succeeds: check `/live` WebSocket forwarding, HTTPS, and `ALLOWED_ORIGINS`. Use the exact frontend origin without a trailing slash.
-- Houses disappear after a restart: `WORLD_DATA_DIR` must point at a persistent mounted disk. Local temporary storage does not persist between deployments.
-- Background removal: browser processing downloads its resources on first use, then reuses cached resources. A configured server provider is used automatically; its key belongs on the world server.
+Existing local world data is left untouched in `data/world.json`. On the first local login for a username, development mode imports that user's old house and browser draft into the project library. This migration is local only and is not exposed in the Vercel deployment. Previously downloaded home backups can also be opened as project files.

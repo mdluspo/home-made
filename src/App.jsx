@@ -3,7 +3,6 @@ import { Armchair, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, B
 import { Character, Leaf } from './Art.jsx';
 import { addDivider, addFloorSection, CATALOG, canTravel, cleanPoints, DEFAULT_BOUNDARY, distanceToSegment, floorOutlines, getSections, homeSpawn, makeId, nextFloorLevel, planArea, PLAN_UNIT, pointInPolygon, rectangleFromPoints, smoothPath } from './model.js';
 import { Dimension, FloorPlan, FloorEdgeTargets, PlanFurniture } from './FloorPlan.jsx';
-import { Neighborhood } from './Neighborhood.jsx';
 import { Toolbox } from './Toolbox.jsx';
 import { GameIcon } from './GameIcons.jsx';
 import { SketchFrame, RulerMarks } from './SketchFrame.jsx';
@@ -25,6 +24,9 @@ import './interface.css';
 import './cursors.css';
 import {cursorStyles,gameCursor} from './cursors.js';
 import {makeStickerCutout,exportStickerImage} from './stickerBackground.js';
+import {createProjectLink} from './projectFiles.js';
+import {requestCutout} from './cutoutRequest.js';
+import './projects.css';
 import {dividerControls,dividerPolylines} from './dividers.js';
 import './design.css';
 
@@ -39,7 +41,7 @@ function Finishes({home,level,commit,canEdit}){
     <p className="panel-description">Customize the flooring and wall paint on Level {level}. Other levels and furniture stay unchanged.</p>
     <fieldset disabled={!canEdit}><legend>Flooring</legend><div className="floor-options">{[{id:'oak',name:'Warm oak',color:'#d4b58a'},{id:'birch',name:'Light birch',color:'#e8d6b5'},{id:'tile',name:'Sage tile',color:'#b5bfa5'},{id:'rose',name:'Rosewood',color:'#c3a99b'}].map(f=><button key={f.id} aria-pressed={home.floor===f.id} className={home.floor===f.id?'active':''} onClick={()=>commit(h=>({...h,floor:f.id}))}><span className={`floor-swatch ${f.id}`} style={{backgroundColor:f.color}}>{home.floor===f.id&&<Check size={18}/>}</span><span>{f.name}</span></button>)}</div></fieldset>
     <fieldset disabled={!canEdit}><legend>Wall paint</legend><div className="wall-swatches">{['#e7e5cf','#d8dfc7','#d7dfdc','#e8d6c9','#e0d5df','#e9dfbb'].map(c=><button key={c} style={{background:c}} title={`Wall color ${c}`} aria-label={`Wall color ${c}`} aria-pressed={home.wallColor===c} className={home.wallColor===c?'active':''} onClick={()=>commit(h=>({...h,wallColor:c}))}>{home.wallColor===c&&<Check size={17}/>}</button>)}</div></fieldset>
-    {!canEdit&&<p className="panel-description">Ask the homeowner for decorating permission to change these finishes.</p>}
+    {!canEdit&&<p className="panel-description">Make an editable copy to change these finishes.</p>}
   </div>;
 }
 function Modal({ title, eyebrow, children, onClose, wide }) {
@@ -63,8 +65,8 @@ function Modal({ title, eyebrow, children, onClose, wide }) {
   return <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}><section className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex="-1" ref={ref}><SketchFrame/><IconButton className="modal-close" title="Close dialog" icon={X} onClick={onClose}/><div className="modal-flower"><Leaf/></div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2>{children}</section></div>;
 }
 
-export default function App({world,notify,toast,setToast}) {
-  const { home, homeId, profile, role, players, status, commit, undo, redo, history } = world;
+export default function App({workspace,notify,toast,setToast}) {
+  const { home, projectId, profile, role, status, commit, undo, redo, history } = workspace;
   const [mode, setMode] = useState('build');
   const [activeLevel,setActiveLevel]=useState(1);
   const [floorOverview,setFloorOverview]=useState(false);
@@ -89,23 +91,18 @@ export default function App({world,notify,toast,setToast}) {
   const [camera,setCamera]=useState({x:0,y:0});
   const [panning,setPanning]=useState(false);
   const [modal, setModal] = useState(null);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatText, setChatText] = useState('');
   const [position, setPosition] = useState({ x: 540, y: 575 });
   const [sitting, setSitting] = useState(false);
   const [preview, setPreview] = useState(null);
   const [draggedObjects,setDraggedObjects]=useState([]);
   const [stroke, setStroke] = useState([]);
   const [customTab, setCustomTab] = useState(false);
-  const [neighborhood, setNeighborhood] = useState([]);
-  const [loadingNeighbors, setLoadingNeighbors] = useState(false);
-  const [access, setAccess] = useState({ public: true, collaborators: [] });
-  const [inviteRole, setInviteRole] = useState('viewer');
+  const [inviteRole, setInviteRole] = useState('view');
+  const [shareError,setShareError]=useState('');
   const [inviteLink, setInviteLink] = useState('');
   const [formName, setFormName] = useState('');
   const [profileColor, setProfileColor] = useState('#a2ad83');
   const [profileFace,setProfileFace]=useState('smile'),[profileAccessory,setProfileAccessory]=useState('none');
-  const [renameHome,setRenameHome]=useState(null);
   const [cloudProvider,setCloudProvider]=useState(null);
   const [upload, setUpload] = useState(null);
   const [removeBg, setRemoveBg] = useState(true);
@@ -121,7 +118,7 @@ export default function App({world,notify,toast,setToast}) {
         let processed;
         if(cutoutMethod==='ai'){
           if(cloudProvider){
-            try{setCutoutStatus('Removing the background…');processed=(await world.api('/background-removal',{method:'POST',signal:controller.signal,body:{image:original}})).src;}
+            try{setCutoutStatus('Removing the background…');processed=(await requestCutout({method:'POST',signal:controller.signal,body:{image:original}})).src;}
             catch(error){if(controller.signal.aborted)throw error;}
           }
           if(!processed){
@@ -153,7 +150,7 @@ export default function App({world,notify,toast,setToast}) {
   },[floorLayers,activeLevel,draftFloor]);
   const editable = ['owner', 'builder', 'decorator'].includes(role);
   const buildable = ['owner', 'builder'].includes(role);
-  useEffect(()=>{setMeasurementEdit(null);},[mode,homeId,camera,zoom]);
+  useEffect(()=>{setMeasurementEdit(null);},[mode,projectId,camera,zoom]);
   useEffect(()=>{
     if(selectedBlueprint&&(mode!=='build'||selected||selectedWall||selectionCount(selection)>0||!(home.blueprints||[]).some(b=>b.id===selectedBlueprint)))setSelectedBlueprint(null);
   },[selectedBlueprint,mode,selected,selectedWall,selection,home.blueprints]);
@@ -162,11 +159,9 @@ export default function App({world,notify,toast,setToast}) {
   const displayItems = [...(customTab ? [] : CATALOG), ...((customTab || page === 'stickers') ? home.custom.map(i => ({ ...i, type: i.id, category: 'My stickers', tag: 'Something uniquely yours' })) : [])].filter(i => (customTab || category === 'All pieces' || i.category === category) && i.name.toLowerCase().includes(query.toLowerCase()));
   const libraryItems=(shelf==='stickers'?home.custom.map(i=>({...i,type:i.id,tag:'Something uniquely yours'})):CATALOG).filter(i=>(shelf==='stickers'||category==='All pieces'||i.category===category)&&i.name.toLowerCase().includes(query.toLowerCase()));
   const closeModal = useCallback(() => setModal(null), []);
-  useEffect(()=>{if(world.onStreet)setPage('neighborhood');},[world.onStreet]);
-  useEffect(()=>{const correct=e=>{setPosition(e.detail.position);latestPoint.current=e.detail.position;if(e.detail.level)setActiveLevel(e.detail.level);};window.addEventListener('world-position',correct);return()=>window.removeEventListener('world-position',correct);},[]);
   useEffect(()=>{if(!floorContext)return;const close=e=>{if(!e.target.closest('.floor-context-menu'))setFloorContext(null);};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close);},[floorContext]);
 
-  useEffect(() => { setSelected(null);setSelectedBlueprint(null); setSelectedWall(null);setSelection(emptySelection()); setPosition(homeSpawn(home));setCamera({x:0,y:0}); }, [homeId]);
+  useEffect(() => { setSelected(null);setSelectedBlueprint(null); setSelectedWall(null);setSelection(emptySelection()); setPosition(homeSpawn(home));setCamera({x:0,y:0}); }, [projectId]);
   useEffect(()=>{const clear=()=>{cameraDrag.current=null;dragging.current=null;setPanning(false);setDraggedObjects([]);setPreview(null);};window.addEventListener('blur',clear);return()=>window.removeEventListener('blur',clear);},[]);
   useEffect(() => { if (role === 'viewer') setMode('explore'); }, [role]);
   const modifyItem = useCallback((id, values) => commit(h => ({ ...h, items: h.items.map(i => i.id === id ? { ...i, ...values } : i) })), [commit]);
@@ -183,11 +178,11 @@ export default function App({world,notify,toast,setToast}) {
     commit(h => ({ ...h, items: [...h.items, item] })); setSelected(item.id);setSelection({...emptySelection(),items:[item.id]});
   }, [selectedItem, editable, commit]);
   const changeMode = next => {
-    if (next === 'build' && !buildable) return notify('Your visitor pass doesn’t include building. Ask the owner for permission.');
-    if (next === 'decorate' && !editable) return notify('You’re here to enjoy the view. Ask the owner for decorating permission.');
+    if (next === 'build' && !buildable) return notify('Make an editable copy to change this project.');
+    if (next === 'decorate' && !editable) return notify('Make an editable copy to change this project.');
     if(next!=='build'&&activeHome.boundary.length<3) return notify('Draw your home’s outline first. Start with a rectangle or a custom shape.');
     setMode(next); setTool('select'); setSelected(null); setSelectedWall(null);setSelection(emptySelection()); setSitting(false); setPage('home');setPanelOpen(false);setMenuOpen(false);polygonDraft.current=[];setStroke([]);
-    if(next==='explore') {setPosition(homeSpawn(activeHome));world.send({type:'explore',level:activeLevel});}
+    if(next==='explore') {setPosition(homeSpawn(activeHome));}
     if(next!==mode&&floorLayers.active){
       const f=floorLayers.active,shift=next==='build'?{x:0,y:0}:floorLayers.offset;
       setCamera({x:(540-f.x-shift.x-f.width/2)*zoom,y:(385-f.y-shift.y-f.height/2)*zoom});
@@ -200,7 +195,7 @@ export default function App({world,notify,toast,setToast}) {
     return point;
   };
   const addItem = (type, point) => {
-    if (!editable) return notify('Ask the homeowner for decorating permission to add a piece.');
+    if (!editable) return notify('Make an editable copy to add a piece.');
     if(activeHome.boundary.length<3)return notify('Build a space for your things first. Draw your home’s outline in Build mode.');
     if (home.items.length >= 300) return notify('Your home is full of lovely things. Remove a piece to make room.');
     const spawn=homeSpawn(activeHome);
@@ -244,7 +239,7 @@ export default function App({world,notify,toast,setToast}) {
     setSelectedBlueprint(null);
     const p = pointFromEvent(e);
     if (mode === 'explore') {
-      if (canTravel(position,p, activeHome)) { setPosition(p); latestPoint.current=p; world.send({ type: 'move', ...p,level:activeLevel }); setSitting(false); }
+      if (canTravel(position,p, activeHome)) { setPosition(p); latestPoint.current=p;  setSitting(false); }
       return;
     }
     if(mode==='build'&&tool==='polygon'&&buildable){
@@ -497,11 +492,10 @@ export default function App({world,notify,toast,setToast}) {
   const interact = useCallback(() => {
     const h=latest.current.home, p=latestPoint.current;
     const travel=stairTravel(latest.current.fullHome,latest.current.activeLevel,p);
-    if(travel){setActiveLevel(travel.level);setPosition(travel.position);latestPoint.current=travel.position;setSitting(false);world.send({type:'move',...travel.position,level:travel.level});return;}
+    if(travel){setActiveLevel(travel.level);setPosition(travel.position);latestPoint.current=travel.position;setSitting(false);return;}
     const opening=h.openings.find(o=>o.type==='door'&&Math.hypot(o.x-p.x,o.y-p.y)<70);
     if(opening) {
-      if(!['owner','builder'].includes(role)) return notify('The homeowner controls this door.');
-      commit(h=>({...h,openings:h.openings.map(o=>o.id===opening.id?{...o,open:!o.open}:o)})); return;
+      workspace.toggleDoor(opening.id);return;
     }
     const near=h.items.find(i=>['sofa','chair','bed','art','cat','kettle'].includes(i.type)&&Math.hypot(i.x-p.x,i.y-p.y)<110);
     if(near) {
@@ -510,7 +504,7 @@ export default function App({world,notify,toast,setToast}) {
       else if(near.type==='art') notify('“A sunny little day” — a reminder to notice the little things.');
       else {setSitting(s=>!s);notify(near.type==='bed'?'Just five more minutes…':'Settle in. You’re home.');}
     } else notify('Walk closer to a chair, bed, or one of your little treasures.');
-  },[role,commit,notify,world.send]);
+  },[role,commit,notify,workspace.toggleDoor]);
   useEffect(()=>{
     let wheelDelta=0,lastWheelTime=0;
     const onZoomKey=e=>{
@@ -572,7 +566,7 @@ export default function App({world,notify,toast,setToast}) {
     return()=>{window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',clear);keys.current.clear();};
   },[mode,tool,page,modal,editingStickerId,measurementEdit,editable,undo,redo,duplicate,removeSelected,interact,home,activeHome]);
   useEffect(()=>{
-    let frame,lastTime=performance.now(),lastSend=0;
+    let frame,lastTime=performance.now();
     const tick=time=>{
       const dt=Math.min((time-lastTime)/1000,.04);lastTime=time;
       if(latest.current.mode==='explore'&&latest.current.page==='home'&&keys.current.size){
@@ -585,44 +579,24 @@ export default function App({world,notify,toast,setToast}) {
         const slide={x:canTravel(p,nx,h)?nx.x:p.x,y:p.y};
         const next={x:slide.x,y:canTravel(slide,{x:slide.x,y:ny.y},h)?ny.y:p.y};
         latestPoint.current=next;setPosition(next);
-        if(time-lastSend>55){world.send({type:'move',...next,level:latest.current.activeLevel});lastSend=time;}
       }
       frame=requestAnimationFrame(tick);
     };
     frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
-  },[world.send]);
-  const openNeighborhood = async () => {
-    if(status!=='Saved')return notify('Let your last change finish saving before stepping outside.');
-    world.enterStreet();setPanelOpen(false);setMenuOpen(false);
-    setPage('neighborhood');setLoadingNeighbors(true);setSelected(null);
-    try{setNeighborhood(await world.api('/neighborhood'));}catch(e){notify(e.message);}finally{setLoadingNeighbors(false);}
-  };
-  const returnHome=()=>{if(!profile?.homeId){notify('Choose an empty lot and claim it to start your home.');return;}if(world.visit(profile.homeId)){setPage('home');setMenuOpen(false);setPanelOpen(false);setMode('build');setTool('select');setActiveLevel(1);setZoom(1);setCamera({x:0,y:0});}};
-  const enterFromStreet=h=>{if(world.visit(h.id)){setPage('home');setMode(h.built?'explore':'build');setTool(h.built?'select':'rectangle');setActiveLevel(1);setPanelOpen(false);}};
-  const claimLot=async index=>{if(busy)return;setBusy(true);try{await world.claimLot(index);setPage('home');setMode('build');setTool('rectangle');setActiveLevel(1);setZoom(1);setCamera({x:0,y:0});notify('This lot is yours. Your floor plan now has a home.');}catch(e){notify(e.message);}finally{setBusy(false);}};
-  const renameFromStreet=h=>{if(h.owner.id!==profile?.id)return;setRenameHome(h);setFormName(h.name);setModal('rename');};
-  useEffect(()=>{if(page!=='neighborhood')return;const refresh=()=>world.api('/neighborhood').then(setNeighborhood).catch(()=>{});refresh();const timer=setInterval(refresh,3000);return()=>clearInterval(timer);},[page,world.api,profile?.id]);
-  const openInvite = async () => {
-    setModal('invite');setInviteLink('');
-    if(role==='owner') try{setAccess(await world.api(`/homes/${homeId}/access`));}catch(e){notify(e.message);}
-  };
-  const createInvite = async () => {
-    setBusy(true);
-    try{
-      const {code}=await world.api(`/homes/${homeId}/invite`,{method:'POST',body:{role:inviteRole}});
-      const link=`${location.origin}/?home=${homeId}&invite=${code}`;setInviteLink(link);
-      try{await navigator.clipboard.writeText(link);notify('Invitation copied. A little company makes a home.');}catch{notify('Your invitation is ready. Copy the link below.');}
-    }catch(e){notify(e.message);}finally{setBusy(false);}
-  };
-  const updateAccess = async values => {
-    try{await world.api(`/homes/${homeId}/access`,{method:'PATCH',body:values});setAccess(await world.api(`/homes/${homeId}/access`));notify('Guest permissions updated.');}catch(e){notify(e.message);}
+  },[]);
+  const returnHome=()=>{setPage('home');setMenuOpen(false);setPanelOpen(false);setMode(role==='viewer'?'explore':'build');setTool('select');setZoom(1);setCamera({x:0,y:0});};
+  const openInvite=()=>{setModal('invite');setInviteLink('');setShareError('');};
+  const createInvite=async()=>{
+    setBusy(true);setShareError('');
+    try{const link=await createProjectLink(home,inviteRole);setInviteLink(link);try{await navigator.clipboard.writeText(link);notify('Project link copied.');}catch{notify('Your project link is ready to copy below.');}}
+    catch(error){setShareError(error.message);}finally{setBusy(false);}
   };
   const handleUpload = async e => {
     const file=e.target.files?.[0];e.target.value='';if(!file)return;
     if(!['image/png','image/jpeg','image/webp'].includes(file.type))return notify('Choose a PNG, JPG, or WebP image.');
     if(file.size>15*1024*1024)return notify('Choose an image smaller than 15 MB.');
     setBusy(true);setModal('upload');setUpload(null);setRemoveBg(true);setCutoutStrength(45);setCutoutMethod('ai');setCutoutError('');setCutoutStatus('');setPanelOpen(true);setPage('home');setMode('decorate');
-    const provider=world.api('/background-removal').then(r=>r.provider==='local'?null:r.provider).catch(()=>null);
+    const provider=requestCutout().then(r=>r.provider==='local'?null:r.provider).catch(()=>null);
     try{
       const source=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});
       const img=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=source;});
@@ -663,15 +637,7 @@ export default function App({world,notify,toast,setToast}) {
     const blob=new Blob([JSON.stringify({name:home.name,exportedAt:new Date().toISOString(),home},null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='my-home-made.json';a.click();URL.revokeObjectURL(url);notify('Your little home, packed up as a backup.');
   };
-  const startFreshPlan=()=>{
-    if(!world.startDraft())return;
-    dragging.current=null;drawing.current=null;polygonDraft.current=[];marqueeRef.current=null;
-    setPreview(null);setStroke([]);setMarquee(null);setFloorContext(null);
-    setSelected(null);setSelectedWall(null);setSelection(emptySelection());
-    setPage('home');setMode('build');setTool('rectangle');setPanelOpen(false);setMenuOpen(false);setSitting(false);
-    setCamera({x:0,y:0});setZoom(1);
-    notify('A new draft. When ready, go outside and claim an empty lot to build it.');
-  };
+  const startFreshPlan=async()=>{try{await workspace.createProject();notify('A new project, ready for your ideas.');}catch(error){notify(error.message);}};
   const openProfile=()=>{setMenuOpen(false);setFormName(profile?.name||'Little dreamer');setProfileColor(profile?.color||'#a2ad83');setProfileFace(profile?.face||'smile');setProfileAccessory(profile?.accessory||'none');setModal('profile');};
   const nearItem=mode==='explore'&&activeHome.items.find(i=>['sofa','chair','bed','art','cat','kettle'].includes(i.type)&&Math.hypot(i.x-position.x,i.y-position.y)<110);
   const nearTravel=mode==='explore'&&stairTravel(home,activeLevel,position);
@@ -731,11 +697,11 @@ export default function App({world,notify,toast,setToast}) {
     <div className="game-hud">
       <div className="hud-left">
         <button className="game-menu-trigger" onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen} aria-label="Game menu"><SketchFrame/><Menu size={24}/><span>Menu</span></button>
-        <span className="game-save-status" role="status"><span className={`save-dot ${status==='Saved'?'is-saved':''}`}/>{status==='Saved'&&!homeId&&page==='home'?'Draft saved on this device':status}</span>
-        {menuOpen&&<nav className="game-menu" aria-label="Game menu"><SketchFrame/><span className="menu-username">@{profile.username}</span><button onClick={openProfile}><Users size={17}/>Customize player</button><button onClick={()=>{if(page==='neighborhood'&&!world.visit(profile.homeId))return;setPage('stickers');setCategory('All pieces');setQuery('');setMenuOpen(false);}}><BookOpen size={17}/>Sticker book</button><button onClick={()=>{setModal('help');setMenuOpen(false);}}><CircleHelp size={17}/>How to play</button><button onClick={()=>{setZoom(1);setCamera({x:0,y:0});setMenuOpen(false);}}><Eye size={17}/>Reset view</button><button onClick={exportHome}><Download size={17}/>Save a backup</button><button onClick={startFreshPlan} title="Draw a draft, then claim a lot outside to build it."><RotateCcw size={17}/>New floor plan</button><button onClick={()=>{setMenuOpen(false);setModal(null);setPage('home');world.logout();}}><ArrowLeft size={17}/>Switch player</button></nav>}
+        <div className="project-save-status"><button className="project-title-button" disabled={!editable} title={editable?'Rename project':'View-only project'} onClick={()=>{setFormName(home.name);setModal('rename');}}>{home.name}</button><span className="game-save-status" role="status"><span className={`save-dot ${status==='Saved'?'is-saved':''}`}/>{role==='viewer'?'View only':status==='Saved'?'Saved on this device':status}</span></div>
+        {menuOpen&&<nav className="game-menu" aria-label="Game menu"><SketchFrame/><span className="menu-username">@{profile.username}</span><button onClick={()=>workspace.closeProject().catch(e=>notify(e.message))}><BookOpen size={17}/>My projects</button><button onClick={openProfile}><Users size={17}/>Customize player</button><button onClick={()=>{setPage('stickers');setCategory('All pieces');setQuery('');setMenuOpen(false);}}><BookOpen size={17}/>Sticker book</button><button onClick={()=>{setModal('help');setMenuOpen(false);}}><CircleHelp size={17}/>How to play</button><button onClick={()=>{setZoom(1);setCamera({x:0,y:0});setMenuOpen(false);}}><Eye size={17}/>Reset view</button><button onClick={exportHome}><Download size={17}/>Download project</button>{!editable&&<button onClick={()=>workspace.createProject(home).catch(e=>notify(e.message))}><Copy size={17}/>Make editable copy</button>}<button onClick={startFreshPlan}><Plus size={17}/>New project</button><button onClick={()=>workspace.logout()}><ArrowLeft size={17}/>Sign out</button></nav>}
       </div>
       <div className="hud-right">
-        {page==='home'?<div className="mode-switch" aria-label="Game mode"><SketchFrame/>{[{id:'build',name:'Build'},{id:'decorate',name:'Decorate'},{id:'explore',name:'Explore'}].map(({id,name})=><button key={id} aria-pressed={mode===id} className={mode===id?'active':''} onClick={()=>changeMode(id)}><GameIcon kind={id}/><span>{name}</span></button>)}</div>:<button className="back-home-button" onClick={returnHome} disabled={!profile?.homeId} title={profile?.homeId?"Return to your latest claimed home":"Claim a lot to build your first home"}><House size={23}/><span>Back home<small>{profile?.homeId?"Your own little place":"Claim a lot first"}</small></span><ArrowRight size={17}/></button>}
+        {page==='home'?<div className="mode-switch" aria-label="Game mode"><SketchFrame/>{[{id:'build',name:'Build'},{id:'decorate',name:'Decorate'},{id:'explore',name:'Explore'}].filter(m=>editable||m.id==='explore').map(({id,name})=><button key={id} aria-pressed={mode===id} className={mode===id?'active':''} onClick={()=>changeMode(id)}><GameIcon kind={id}/><span>{name}</span></button>)}</div>:<button className="back-home-button" onClick={returnHome}><House size={23}/><span>Back to project<small>{home.name}</small></span><ArrowRight size={17}/></button>}
         {page==='home'&&mode!=='build'&&<div className={`hud-utilities ${panelOpen?'is-away':''}`} inert={panelOpen}><SketchFrame/><button className="hud-button" aria-label={mode==='decorate'?'Furniture collection':'At home'} aria-expanded={panelOpen} aria-controls="furnish-drawer" onClick={()=>setPanelOpen(true)}>{mode==='explore'?<Coffee size={28}/>:<GameIcon kind="furnish"/>}<span>{mode==='decorate'?'Furnish':'At home'}</span></button></div>}
       </div>
     </div>
@@ -747,7 +713,7 @@ export default function App({world,notify,toast,setToast}) {
         {mode==='build'&&tool!=='select'&&<div className="drawing-hint"><Pencil size={14}/>{({rectangle:'Click and drag to draw your home outline',polygon:'Click each corner. Click the first point to close your outline.',wall:'Click and drag to divide a room',freeform:'Drag a line, then use its three points to bend the divider.',boundary:'Draw a closed outline to reshape your home',door:'Click near a wall to add a door',window:'Click near a wall to add a window',eraser:'Click a wall or opening to remove it'})[tool]}</div>}
         {!floorOverview&&<svg ref={svgRef} className="room-scene" viewBox="0 0 1080 760" role="img" aria-label={mode==='build'?'Top-down floor plan editor':'Your top-down home'} onContextMenu={e=>{e.preventDefault();if(!cameraDrag.current&&performance.now()>suppressContextUntil.current)onFloorContext(e);}} onPointerDownCapture={onCameraDown} onPointerDown={onSceneDown} onPointerMove={onSceneMove} onPointerUp={onSceneUp} onPointerCancel={()=>{cameraDrag.current=null;setPanning(false);dragging.current=null;setDraggedObjects([]);drawing.current=null;marqueeRef.current=null;setMarquee(null);setPreview(null);setStroke([]);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';}} onDrop={e=>{e.preventDefault();const type=e.dataTransfer.getData('application/home-made');if(type)addItem(type,pointFromEvent(e));}}>
           <g ref={groupRef} transform={`translate(${camera.x+540*(1-zoom)} ${camera.y+385*(1-zoom)}) scale(${zoom}) translate(${floorShift.x} ${floorShift.y})`}>
-            {mode==='build'?<BuildPlans home={visibleHome} dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} selection={selection} onWallDown={startWallDrag} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid} onOpeningDown={(e,o)=>{if(tool!=='select')return;e.stopPropagation();if(e.shiftKey){toggleSelected('openings',o.id);return;}setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});}}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false} onDoor={o=>{if(mode!=='explore')return;if(!buildable)return notify('The homeowner controls this door.');const ids=new Set(o.doorIds||[o.id]);commit(h=>({...h,openings:h.openings.map(d=>ids.has(d.id)?{...d,open:!d.open}:d)}));}}/>}
+            {mode==='build'?<BuildPlans home={visibleHome} dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} selection={selection} onWallDown={startWallDrag} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid} onOpeningDown={(e,o)=>{if(tool!=='select')return;e.stopPropagation();if(e.shiftKey){toggleSelected('openings',o.id);return;}setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});}}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false} onDoor={o=>{if(mode!=='explore')return;workspace.toggleDoor(o.doorIds||o.id);}}/>}
             {mode==='build'&&<CanvasBlueprints home={visibleHome} selected={selectedBlueprint} interactive={tool==='select'&&buildable} onPointerDown={startBlueprintDrag}/>}
             {mode==='build'&&tool==='select'&&buildable&&!selectedBlueprint&&<FloorEdgeTargets home={visibleHome} onResize={startFloorEdgeResize}/>}
             <g className="decoration-layer">{sceneObjects.map(({kind,object:item})=>kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={onItemDown}/>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${item.rotation||0}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
@@ -755,7 +721,7 @@ export default function App({world,notify,toast,setToast}) {
                 {tool==='select'&&mode==='decorate'&&selected===item.id&&groupCount<=1&&<FurnitureSelection item={item} onResize={(e,i)=>{if(tool!=='select'||i.locked)return;e.stopPropagation();setDraggedObjects([i.id]);const p=pointFromEvent(e);dragging.current={id:i.id,resize:true,scale:i.scale,center:{x:i.x,y:i.y},distance:Math.max(1,Math.hypot(p.x-i.x,p.y-i.y))};svgRef.current.setPointerCapture(e.pointerId);}}/>}
               </g>)}</g>
             {mode==='explore'&&home.boundary.length>2&&<TopDownCharacter {...position} {...profile} sitting={sitting}/>}
-            {mode!=='build'&&players.filter(p=>p.id!==profile?.id&&(p.level||1)===activeLevel).map(p=><TopDownCharacter key={p.connectionId} {...p.position} {...p}/>)}
+
             {!!stroke.length&&<g pointerEvents="none">{['rectangle','ellipse'].includes(tool)&&stroke.length>1?<><path d={tool==='ellipse'?ellipsePath(stroke[0],stroke.at(-1)):'M'+rectangleFromPoints(stroke[0],stroke.at(-1)).map(p=>p.x+','+p.y).join(' L')+' Z'} fill="#f9fbef88" stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4"/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[0]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} live/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[2]} live/></>:<><path d={['wall','freeform','polygon'].includes(tool)?'M'+stroke.map(p=>p.x+','+p.y).join(' L'):smoothPath(stroke,tool==='boundary')} fill={['polygon','boundary'].includes(tool)?'#c1cda329':'none'} stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4" strokeLinecap="round"/>{['wall','freeform'].includes(tool)&&stroke.length>1&&<Dimension a={stroke[0]} b={stroke.at(-1)} live/>}{tool==='polygon'&&stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={i===0?6:3} fill="#f9fbef" stroke="#7c9965" strokeWidth="1.5"/>)}</>}</g>}
             {tool==='select'&&groupBounds&&groupCount>0&&!singleFurnitureSelection&&!(mode==='build'&&groupCount===1&&selection.walls.length===1)&&<g className="group-selection"><rect {...groupBounds} rx="3" fill="none" stroke="#fffdf1" strokeWidth="5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents="none"/><rect {...groupBounds} rx="3" fill="none" stroke="#5d7e48" strokeWidth="2.2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents={openingSelectionOnly?'none':'stroke'} onPointerDown={openingSelectionOnly?undefined:e=>startGroupDrag(e)}/>
               {[[groupBounds.x,groupBounds.y],[groupBounds.x+groupBounds.width,groupBounds.y],[groupBounds.x+groupBounds.width,groupBounds.y+groupBounds.height],[groupBounds.x,groupBounds.y+groupBounds.height]].map(([x,y],i)=><g key={i} className={canResizeOutline?'selection-box-resize-handle':undefined} aria-label={canResizeOutline?`Resize outline width and height ${i+1}`:undefined} pointerEvents={canResizeOutline?'all':'none'} style={canResizeOutline?{cursor:gameCursor(i%2===0?'nwse-resize':'nesw-resize')}:undefined} onPointerDown={canResizeOutline?e=>startOutlineBoxResize(e,i):undefined}>
@@ -785,7 +751,7 @@ export default function App({world,notify,toast,setToast}) {
 
       {mode!=='build'&&<aside id="furnish-drawer" className={`library-panel ${panelOpen?'is-open':''}`} aria-label={mode==='decorate'?'Furnish your home':'At home'} aria-hidden={!panelOpen} inert={!panelOpen}><SketchFrame/><IconButton className="close-library" title="Close panel" icon={X} onClick={()=>setPanelOpen(false)}/><div className="library-scroll">
         {mode==='explore'?<>
-          <div className="panel-heading"><span className="panel-illustration"><Coffee size={26} strokeWidth={1.5}/></span><div><span className="eyebrow">TAKE YOUR TIME</span><h2>You’re home.</h2></div></div><p className="panel-description">Nothing to do. Nowhere to be.<br/>Just a little place to call your own.</p><div className="explore-card"><svg viewBox="0 0 150 140"><Character x={75} y={120} color={profile?.color}/><g fill="none" stroke="#a2b08b" strokeWidth="1.5"><path d="M31 69q-10-8-10 1 0 5 10 11 10-6 10-11 0-9-10-1M117 41v12m-6-6h12M31 32v8m-4-4h8"/></g></svg><h3>Make yourself at home</h3><p>Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to wander. You can also click a spot to walk there.</p><span className="small-separator"/><p>Get close to something lovely, then press <kbd>E</kbd> to interact.</p></div><button className="button primary full-width" onClick={openNeighborhood}><DoorOpen size={18}/>A little fresh air<ArrowRight size={17}/></button><div className="explore-friends"><h3><Users size={17}/>At home with you<span>{players.length}</span></h3>{players.map(p=><div className="guest-line" key={p.connectionId}><span className="mini-avatar" style={{background:p.color}}>•ᴗ•</span><span>{p.name}{p.id===profile?.id&&<small> (that’s you)</small>}</span><span className="online-dot"/></div>)}{players.length<2&&<p>Lovely things are better together.<br/><button className="text-button" onClick={openInvite}>Invite a friend to stay a while<ArrowRight size={14}/></button></p>}</div>
+          <div className="panel-heading"><span className="panel-illustration"><Coffee size={26} strokeWidth={1.5}/></span><div><span className="eyebrow">TAKE YOUR TIME</span><h2>You’re home.</h2></div></div><p className="panel-description">Nothing to do. Nowhere to be.<br/>Just a little place to call your own.</p><div className="explore-card"><svg viewBox="0 0 150 140"><Character x={75} y={120} color={profile?.color}/><g fill="none" stroke="#a2b08b" strokeWidth="1.5"><path d="M31 69q-10-8-10 1 0 5 10 11 10-6 10-11 0-9-10-1M117 41v12m-6-6h12M31 32v8m-4-4h8"/></g></svg><h3>Make yourself at home</h3><p>Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to wander. You can also click a spot to walk there.</p><span className="small-separator"/><p>Get close to something lovely, then press <kbd>E</kbd> to interact.</p></div>
         </>:<>
           <div className="panel-heading"><span className="panel-illustration">{shelf==='finishes'?<Wallpaper size={27} strokeWidth={1.5}/>:<Armchair size={27} strokeWidth={1.5}/>}</span><div><span className="eyebrow">MAKE YOURSELF AT HOME</span><h2>{shelf==='finishes'?'Floors & walls':'Your collection'}</h2></div></div>
           <div className="shelf-tabs" role="tablist" aria-label="Furnish categories" onKeyDown={e=>{const tabs=[...e.currentTarget.querySelectorAll('[role="tab"]')],at=tabs.indexOf(e.target),next=e.key==='ArrowRight'?(at+1)%tabs.length:e.key==='ArrowLeft'?(at+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:null;if(next!==null){e.preventDefault();tabs[next].focus();tabs[next].click();}}}>{[{id:'collection',name:'Collection'},{id:'stickers',name:'My stickers'},{id:'finishes',name:'Floors & walls'}].map(t=><button key={t.id} role="tab" id={`shelf-${t.id}`} aria-controls="shelf-content" aria-selected={shelf===t.id} tabIndex={shelf===t.id?0:-1} className={shelf===t.id?'active':''} onClick={()=>setShelf(t.id)}>{t.name}</button>)}</div>
@@ -799,7 +765,7 @@ export default function App({world,notify,toast,setToast}) {
               {libraryItems.map(item=><FurnitureCard key={item.type} item={item} selected={selectedItem?.type===item.type} editable={editable} onPlace={()=>addItem(item.type)} onRename={()=>openRenameSticker(item)} onRefine={()=>refineSticker(item)}/>)}
               {!libraryItems.length&&<div className="catalog-empty"><Leaf/><h3>{shelf==='stickers'?'A little room for you':'Nothing here just yet'}</h3><p>{shelf==='stickers'?'Turn your favorite pictures into one-of-a-kind stickers.':'Try another search or category.'}</p>{shelf==='stickers'&&<button className="text-button" onClick={()=>fileRef.current.click()}>Add your first sticker<Plus size={14}/></button>}</div>}
             </div>
-            <button className="upload-card" onClick={()=>editable?fileRef.current.click():notify('Ask the homeowner for decorating permission first.')}><span className="upload-icon"><ImagePlus size={24} strokeWidth={1.5}/></span><span><strong>From your photos</strong><small>Upload a photo. Make it a sticker.</small></span><Plus size={17}/></button>
+            <button className="upload-card" onClick={()=>editable?fileRef.current.click():notify('Open an editable project to add stickers.')}><span className="upload-icon"><ImagePlus size={24} strokeWidth={1.5}/></span><span><strong>From your photos</strong><small>Upload a photo. Make it a sticker.</small></span><Plus size={17}/></button>
             <div className="shelf-footnote"><LeafIcon size={13}/>Collected for your home.</div>
           </>}
           </div>
@@ -808,23 +774,23 @@ export default function App({world,notify,toast,setToast}) {
       </div></aside>}
     </main>}
 
-    {page==='neighborhood'&&<Neighborhood homes={neighborhood} profile={profile} players={world.streetPlayers} send={world.send} loading={loadingNeighbors} onEnter={enterFromStreet} onClaim={claimLot} onRename={renameFromStreet} onCustomize={openProfile} paused={!!modal||menuOpen||busy}/>}
 
-    {page==='stickers'&&<main className="stickerbook-page"><div className="stickerbook-header"><div><span className="eyebrow">SAVED FOR A RAINY DAY, OR ANY DAY</span><h2>A book full of possibilities.</h2><p>Pick a piece, give it a home. There’s no wrong way to make it yours.</p></div><button className="button primary" onClick={()=>fileRef.current.click()}><Upload size={17}/>Add a personal sticker</button></div><div className="stickerbook-filters"><label className="search-field"><Search size={17}/><input placeholder="A plant, a cozy chair, a favorite thing…" aria-label="Search sticker book" value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="category-chips">{[{name:'All pieces',icon:Grid2X2},...CATEGORIES.slice(1),{name:'My stickers',icon:Heart}].map(({name,icon:Icon})=><button key={name} className={(name==='My stickers'?customTab:!customTab&&category===name)?'active':''} onClick={()=>{setCategory(name==='My stickers'?'All pieces':name);setCustomTab(name==='My stickers');}}><Icon size={14}/>{name}</button>)}</div></div><div className="stickerbook-grid">{displayItems.map(item=><article className="book-piece" key={item.type}><div className="book-piece-art"><TopDownPreview type={item.type} custom={item.src?item:null}/><span className="piece-category">{item.category}</span></div><h3>{item.name}</h3><p>{item.tag}</p><div className="book-piece-actions"><button className="text-button" onClick={()=>addItem(item.type)}>Find a little spot<Plus size={15}/></button>{item.src&&<IconButton title={`Remove ${item.name} from sticker book`} icon={Trash2} onClick={()=>{commit(h=>({...h,custom:h.custom.filter(c=>c.id!==item.type),items:h.items.filter(i=>i.type!==item.type)}));notify('That sticker has been removed from your book and room.');}}/>}</div></article>)}{!displayItems.length&&<div className="catalog-empty"><Leaf/><h3>A little room for something special</h3><p>Upload a favorite photo or try another search.</p></div>}</div></main>}
 
-    {page!=='neighborhood'&&<div className="game-social" role="group" aria-label="Friends and neighborhood"><SketchFrame/><button title="Invite a friend" aria-label="Invite a friend" onClick={openInvite}><GameIcon kind="invite"/><span>Invite</span></button><button title="Neighborhood" aria-label="Neighborhood" onClick={openNeighborhood}><GameIcon kind="street"/><span>Street</span></button><button title="A little hello" aria-label="A little hello" aria-expanded={chatOpen} onClick={()=>setChatOpen(c=>!c)}><GameIcon kind="chat"/><span>Chat</span></button></div>}
-    {chatOpen&&<section className="chat-panel" aria-label="Home chat"><SketchFrame/><div className="chat-header"><span><MessageCircle size={17}/>A little hello</span><IconButton title="Close chat" icon={X} onClick={()=>setChatOpen(false)}/></div><div className="chat-messages" aria-live="polite">{!world.messages.length?<div className="chat-empty"><Coffee size={30} strokeWidth={1.3}/><p>Pull up a chair.<br/>Say hello to someone at home.</p></div>:world.messages.map(m=><div className="chat-message" key={m.id}><strong style={{color:m.color}}>{m.name}</strong><p>{m.text}</p></div>)}</div><form onSubmit={e=>{e.preventDefault();if(chatText.trim()){world.send({type:'chat',text:chatText});setChatText('');}}}><input placeholder="A friendly little hello…" aria-label="Chat message" maxLength={240} value={chatText} onChange={e=>setChatText(e.target.value)}/><IconButton title="Send message" icon={Send} disabled={!chatText.trim()} type="submit"/></form></section>}
+    {page==='stickers'&&<main className="stickerbook-page"><div className="stickerbook-header"><div><span className="eyebrow">SAVED FOR A RAINY DAY, OR ANY DAY</span><h2>A book full of possibilities.</h2><p>Pick a piece, give it a home. There’s no wrong way to make it yours.</p></div><button className="button primary" onClick={()=>fileRef.current.click()}><Upload size={17}/>Add a personal sticker</button></div><div className="stickerbook-filters"><label className="search-field"><Search size={17}/><input placeholder="A plant, a cozy chair, a favorite thing…" aria-label="Search sticker book" value={query} onChange={e=>setQuery(e.target.value)}/></label><div className="category-chips">{[{name:'All pieces',icon:Grid2X2},...CATEGORIES.slice(1),{name:'My stickers',icon:Heart}].map(({name,icon:Icon})=><button key={name} className={(name==='My stickers'?customTab:!customTab&&category===name)?'active':''} onClick={()=>{setCategory(name==='My stickers'?'All pieces':name);setCustomTab(name==='My stickers');}}><Icon size={14}/>{name}</button>)}</div></div><div className="stickerbook-grid">{displayItems.map(item=><article className="book-piece" key={item.type}><div className="book-piece-art"><TopDownPreview type={item.type} custom={item.src?item:null}/><span className="piece-category">{item.category}</span></div><h3>{item.name}</h3><p>{item.tag}</p><div className="book-piece-actions"><button className="text-button" disabled={!editable} onClick={()=>addItem(item.type)}>Find a little spot<Plus size={15}/></button>{item.src&&editable&&<IconButton title={`Remove ${item.name} from sticker book`} icon={Trash2} onClick={()=>{commit(h=>({...h,custom:h.custom.filter(c=>c.id!==item.type),items:h.items.filter(i=>i.type!==item.type)}));notify('That sticker has been removed from your book and room.');}}/>}</div></article>)}{!displayItems.length&&<div className="catalog-empty"><Leaf/><h3>A little room for something special</h3><p>Upload a favorite photo or try another search.</p></div>}</div></main>}
+
+    <div className="game-social" role="group" aria-label="Project sharing"><SketchFrame/><button title="Share project" aria-label="Share project" onClick={openInvite}><GameIcon kind="invite"/><span>Invite</span></button></div>
+
     <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={handleUpload}/>
     {floorContext&&<div className="floor-context-menu" role="menu" aria-label="Floor-plan section" style={{left:floorContext.x,top:floorContext.y}}><SketchFrame/><span>Floor-plan section</span><button role="menuitem" onClick={()=>{chooseTool('select');setFloorContext(null);}}>Select & resize<span>V</span></button><button role="menuitem" onClick={()=>{commit(h=>deleteSelection(h,{...emptySelection(),sections:[floorContext.sectionId]}));setFloorContext(null);setSelection(emptySelection());setSelectedWall(null);}}>Delete floor-plan section<kbd>⌫</kbd></button></div>}
     {toast&&<div className="toast" role="status"><LeafIcon size={17}/><span>{toast}</span><button aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={14}/></button></div>}
 
-    {modal==='rename'&&renameHome&&<Modal title="Name your home" eyebrow="A NAME ON YOUR DOORSTEP" onClose={closeModal}><form onSubmit={async e=>{e.preventDefault();if(!formName.trim()||busy)return;setBusy(true);try{await world.api(`/homes/${renameHome.id}/name`,{method:'PATCH',body:{name:formName.trim()}});setNeighborhood(homes=>homes.map(h=>h.id===renameHome.id?{...h,name:formName.trim()}:h));setModal(null);}catch(err){notify(err.message);}finally{setBusy(false);}}}><label className="form-label">House name<input autoFocus maxLength={80} value={formName} onChange={e=>setFormName(e.target.value)}/></label><button className="button primary full-width" disabled={busy||!formName.trim()}><Check size={17}/>Save name</button></form></Modal>}
-    {modal==='profile'&&<Modal title="Hello, little dreamer." eyebrow="A LITTLE INTRODUCTION" onClose={closeModal}><p>What should your neighbors call you?</p><div className="profile-preview"><svg viewBox="0 0 130 120"><Character x={65} y={75} color={profileColor} name={formName} face={profileFace} accessory={profileAccessory}/></svg></div><form onSubmit={async e=>{e.preventDefault();setBusy(true);try{await world.updateProfile({name:formName.trim(),color:profileColor,face:profileFace,accessory:profileAccessory});setModal(null);notify('Looking lovely. Make yourself at home.');}catch(err){notify(err.message);}finally{setBusy(false);}}}><label className="form-label">Your display name<input autoFocus required maxLength={24} value={formName} onChange={e=>setFormName(e.target.value)}/></label><label className="form-label">A favorite color</label><div className="profile-colors">{['#a2ad83','#bda080','#a0b6b1','#c29d9b','#b1a2bb','#cfb676'].map(c=><button type="button" key={c} title={`Outfit color ${c}`} aria-label={`Outfit color ${c}`} className={profileColor===c?'active':''} style={{background:c}} onClick={()=>setProfileColor(c)}>{profileColor===c&&<Check size={19}/>}</button>)}</div><label className="form-label">Custom color<input type="color" value={profileColor} onChange={e=>setProfileColor(e.target.value)}/></label><label className="form-label">Expression<select value={profileFace} onChange={e=>setProfileFace(e.target.value)}>{["smile","sleepy","surprised","plain"].map(v=><option key={v} value={v}>{v}</option>)}</select></label><label className="form-label">Accessory<select value={profileAccessory} onChange={e=>setProfileAccessory(e.target.value)}>{["none","sprout","bow","hat"].map(v=><option key={v} value={v}>{v}</option>)}</select></label><button className="button primary full-width" disabled={busy||!formName.trim()}>{busy?<LoaderCircle size={17} className="spin"/>:<Check size={17}/>}That’s a little more me</button></form></Modal>}
-    {modal==='invite'&&<Modal title="A little company?" eyebrow="GOOD HOMES HAVE ROOM FOR FRIENDS" onClose={closeModal}><p>Invite someone to slow down, stay a while, and make a little memory.</p>{role==='owner'?<><label className="form-label">Give your friend a little freedom<select value={inviteRole} onChange={e=>{setInviteRole(e.target.value);setInviteLink('');}}><option value="viewer">Visitor — wander & enjoy</option><option value="decorator">Decorator — make it cozy together</option><option value="builder">Builder — dream & build together</option></select></label><button className="button primary full-width" onClick={createInvite} disabled={busy}>{busy?<LoaderCircle size={17} className="spin"/>:<Link size={17}/>}Make an invitation<Copy size={16}/></button>{inviteLink&&<label className="form-label invite-link-label">A link to your little place · valid for 7 days<input readOnly aria-label="Invitation link" value={inviteLink} onFocus={e=>e.target.select()}/></label>}<div className="public-setting"><span><DoorOpen size={21}/><span><strong>Leave the door open</strong><small>Let neighbors visit and look around.</small></span></span><button className={`toggle ${access.public?'on':''}`} role="switch" aria-checked={access.public} aria-label="Allow neighborhood visitors" onClick={()=>updateAccess({public:!access.public})}><span/></button></div>{access.collaborators.length>0&&<div className="collaborators"><h3>People with a little key</h3>{access.collaborators.map(p=><div className="collaborator" key={p.id}><span className="mini-avatar" style={{background:p.color}}>•ᴗ•</span><span>{p.name}</span><select aria-label={`Permission for ${p.name}`} value={p.role} onChange={e=>updateAccess({playerId:p.id,role:e.target.value})}><option value="viewer">Visitor</option><option value="decorator">Decorator</option><option value="builder">Builder</option><option value="remove">Remove access</option></select></div>)}</div>}</>:<div className="visitor-notice"><ShieldCheck size={28}/><h3>You’re a welcome {role==='viewer'?'visitor':role}.</h3><p>Only the homeowner can make invitations and change who has a key.</p></div>}<span className="modal-footnote"><LockKeyhole size={12}/>Your home. Your people. Your choice.</span></Modal>}
+    {modal==='rename'&&<Modal title="Name your project" eyebrow="A PLACE OF YOUR OWN" onClose={closeModal}><form onSubmit={e=>{e.preventDefault();if(!formName.trim())return;commit(h=>({...h,name:formName.trim().slice(0,80)}));setModal(null);}}><label className="form-label">Project name<input autoFocus maxLength={80} required value={formName} onChange={e=>setFormName(e.target.value)}/></label><button className="button primary full-width" disabled={!formName.trim()}><Check size={17}/>Save name</button></form></Modal>}
+    {modal==='profile'&&<Modal title="Hello, little dreamer." eyebrow="A LITTLE INTRODUCTION" onClose={closeModal}><p>Make your character feel a little more like you.</p><div className="profile-preview"><svg viewBox="0 0 130 120"><Character x={65} y={75} color={profileColor} name={formName} face={profileFace} accessory={profileAccessory}/></svg></div><form onSubmit={async e=>{e.preventDefault();setBusy(true);try{await workspace.updateProfile({name:formName.trim(),color:profileColor,face:profileFace,accessory:profileAccessory});setModal(null);notify('Looking lovely. Make yourself at home.');}catch(err){notify(err.message);}finally{setBusy(false);}}}><label className="form-label">Your display name<input autoFocus required maxLength={24} value={formName} onChange={e=>setFormName(e.target.value)}/></label><label className="form-label">A favorite color</label><div className="profile-colors">{['#a2ad83','#bda080','#a0b6b1','#c29d9b','#b1a2bb','#cfb676'].map(c=><button type="button" key={c} title={`Outfit color ${c}`} aria-label={`Outfit color ${c}`} className={profileColor===c?'active':''} style={{background:c}} onClick={()=>setProfileColor(c)}>{profileColor===c&&<Check size={19}/>}</button>)}</div><label className="form-label">Custom color<input type="color" value={profileColor} onChange={e=>setProfileColor(e.target.value)}/></label><label className="form-label">Expression<select value={profileFace} onChange={e=>setProfileFace(e.target.value)}>{["smile","sleepy","surprised","plain"].map(v=><option key={v} value={v}>{v}</option>)}</select></label><label className="form-label">Accessory<select value={profileAccessory} onChange={e=>setProfileAccessory(e.target.value)}>{["none","sprout","bow","hat"].map(v=><option key={v} value={v}>{v}</option>)}</select></label><button className="button primary full-width" disabled={busy||!formName.trim()}>{busy?<LoaderCircle size={17} className="spin"/>:<Check size={17}/>}That’s a little more me</button></form></Modal>}
+    {modal==='invite'&&<Modal title="Share your project" eyebrow="A LITTLE INSPIRATION TO PASS ALONG" onClose={closeModal}><p>Send a snapshot of this project to someone.</p><label className="form-label">Open this link as<select value={inviteRole} onChange={e=>{setInviteRole(e.target.value);setInviteLink('');setShareError('');}}><option value="view">View only - look around and explore</option><option value="edit">Editable copy - build and decorate</option></select></label><p className="project-share-note">The link includes the project as it looks now. An editable link gives each person their own copy.</p><button className="button primary full-width" onClick={createInvite} disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<Link size={17}/>}Copy project link<Copy size={16}/></button>{inviteLink&&<label className="form-label project-share-link">Project link<textarea readOnly aria-label="Project link" value={inviteLink} onFocus={e=>e.target.select()}/></label>}{shareError&&<p className="share-error" role="alert">{shareError}</p>}<button className="button secondary full-width" onClick={exportHome}><Download size={17}/>Download project file</button></Modal>}
     {modal==='upload'&&<StickerDialog busy={busy} processing={removeBg&&cutoutBusy} original={upload?.original} status={cutoutStatus} error={cutoutError} method={cutoutMethod} onMethod={chooseCutoutMethod} onStop={stopCutout} onEdit={processed=>setUpload(u=>({...u,processed,manual:true}))} strength={cutoutStrength} onStrength={value=>{setCutoutStrength(value);setUpload(u=>({...u,cloud:false,manual:false}));}} onCloud={cloudProvider?cloudCutout:undefined} cloud={!!upload?.cloud} src={removeBg?upload?.processed:upload?.original} name={upload?.name||''} removeBg={removeBg} onRemoveBg={setRemoveBg} onName={name=>setUpload(u=>({...u,name}))} cancel={closeModal} save={saveUpload}/>}
     {editingStickerId&&home.custom.some(s=>s.id===editingStickerId)&&<StickerDialog renaming src={home.custom.find(s=>s.id===editingStickerId).src} name={editingStickerName} onName={setEditingStickerName} cancel={()=>setEditingStickerId(null)} save={saveStickerRename}/>}
-    {modal==='help'&&<Modal title="A little guide to feeling at home." eyebrow="THERE’S NO WRONG WAY TO MAKE IT YOURS" wide onClose={closeModal}><div className="help-grid"><div><Hammer/><h3>Dream it. Draw it.</h3><p>Build a straight divider, or place a curved divider as a line and bend it with three points. Select a divider to move it independently. Use Home outline for the floor shape.</p></div><div><Armchair/><h3>A few favorite things.</h3><p>Click or drag a piece from the collection. Select it to resize, rotate, flip, layer, or lock it. Your changes save as you go.</p></div><div><DoorOpen/><h3>Settle right in.</h3><p>Switch to Explore. Wander with WASD or arrow keys. Walk up to a chair, your bed, or a little treasure, then press E.</p></div><div><Users/><h3>Better together.</h3><p>Invite a friend with a visitor, decorator, or builder pass. Open the same link on another device to walk and decorate together.</p></div></div><div className="help-note"><ShieldCheck size={19}/><p>Your home is linked to this browser. Keep your browser data to return to it. Use a backup to keep a personal copy.</p></div><button className="button secondary full-width" onClick={exportHome}><Download size={17}/>Keep a backup of my home</button></Modal>}
-    {modal==='room'&&<Modal title="Your own cozy corner." eyebrow="A LITTLE PLACE TO JUST BE" onClose={closeModal}><p>{home.description}</p><div className="room-stats"><span><strong>{home.items.length}</strong>favorite things</span><span><strong>{home.walls.length}</strong>little walls</span><span><strong>{players.length}</strong>at home</span></div><p className="room-quote">“A home isn’t simply given to you.<br/>You make it yours.”</p><button className="button secondary full-width" onClick={()=>{setModal(null);openNeighborhood();}}><DoorOpen size={17}/>Meet the neighborhood<ArrowRight size={16}/></button></Modal>}
+    {modal==='help'&&<Modal title="A little guide to feeling at home." eyebrow="THERE’S NO WRONG WAY TO MAKE IT YOURS" wide onClose={closeModal}><div className="help-grid"><div><Hammer/><h3>Dream it. Draw it.</h3><p>Build a straight divider, or place a curved divider as a line and bend it with three points. Select a divider to move it independently. Use Home outline for the floor shape.</p></div><div><Armchair/><h3>A few favorite things.</h3><p>Click or drag a piece from the collection. Select it to resize, rotate, flip, layer, or lock it. Your changes save as you go.</p></div><div><DoorOpen/><h3>Settle right in.</h3><p>Switch to Explore. Wander with WASD or arrow keys. Walk up to a chair, your bed, or a little treasure, then press E.</p></div><div><Users/><h3>Pass it along.</h3><p>Share a project link for viewing or as an editable copy. Open saved projects from My projects, or import a downloaded project file.</p></div></div><div className="help-note"><ShieldCheck size={19}/><p>Your projects save on this browser under your username. Download a project file to keep a backup or open it on another device.</p></div><button className="button secondary full-width" onClick={exportHome}><Download size={17}/>Keep a backup of my home</button></Modal>}
+    {modal==='room'&&<Modal title={home.name} eyebrow="A LITTLE PLACE TO JUST BE" onClose={closeModal}><p>{home.description}</p><div className="room-stats"><span><strong>{home.items.length}</strong>favorite things</span><span><strong>{home.walls.length}</strong>little walls</span></div><button className="button secondary full-width" onClick={openInvite}><Link size={17}/>Share project</button></Modal>}
   </div>;
 }
 
