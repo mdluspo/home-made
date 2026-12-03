@@ -19,3 +19,11 @@ test('already-transparent stickers retain existing soft alpha edges',()=>{
   const input=image(20,20,(x,y)=>x>=5&&x<15&&y>=5&&y<15?[180,140,90,160]:[255,255,255,0]);
   assert.deepEqual(removeStickerBackground(input),input.data);
 });
+test('antialiased subject edges lose the pale background halo without losing their coverage',()=>{
+  const input=image(30,30,(x,y)=>x>=9&&x<=20&&y>=9&&y<=20?[20,20,20,255]:x>=8&&x<=21&&y>=8&&y<=21?[130,130,130,255]:[255,255,255,255]);
+  const result=removeStickerBackground(input),edge=(15*30+8)*4;
+  assert.equal(result[3],0);
+  assert.ok(result[edge+3]>100&&result[edge+3]<180);
+  assert.ok(result[edge]<30);
+  assert.equal(result[(15*30+15)*4+3],255);
+});

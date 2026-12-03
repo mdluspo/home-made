@@ -348,12 +348,27 @@ export function distanceToSegment(p, a, b) {
   const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
+function openDoorway(point,a,b,openings){
+  const angle=Math.atan2(b.y-a.y,b.x-a.x),ux=Math.cos(angle),uy=Math.sin(angle);
+  const gaps=openings.filter(o=>o.type==='door'&&o.open&&Math.abs((o.x-a.x)*uy-(o.y-a.y)*ux)<2&&Math.abs(Math.cos((o.angle||0)*Math.PI/180-angle))>.96).map(o=>{
+    const at=(o.x-a.x)*ux+(o.y-a.y)*uy,half=(o.doorSpan||42)/2;
+    return [at-half,at+half];
+  }).sort((x,y)=>x[0]-y[0]);
+  const merged=[];
+  for(const gap of gaps){const last=merged.at(-1);if(last&&gap[0]<=last[1]+.5)last[1]=Math.max(last[1],gap[1]);else merged.push([...gap]);}
+  const at=(point.x-a.x)*ux+(point.y-a.y)*uy;
+  return merged.some(([start,end])=>at>start+12&&at<end-12);
+}
 export function canMove(point, home) {
   if (!pointInHome(point, home)) return false;
+  // The player has a radius, so the centre must stay clear of every contour.
+  for(const ring of [...floorOutlines(home),...(home.holes||[])])for(let i=0;i<ring.length;i++){
+    if(distanceToSegment(point,ring[i],ring[(i+1)%ring.length])<18)return false;
+  }
   for (const wall of home.walls) {
     for(const path of dividerPolylines(wall))for (let i = 1; i < path.length; i++) {
-      if (distanceToSegment(point, path[i - 1], path[i]) < 9) {
-        if (!home.openings.some(o => o.type === 'door' && o.open && Math.hypot(o.x - point.x, o.y - point.y) < 28)) return false;
+      if (distanceToSegment(point, path[i - 1], path[i]) < 12+(wall.thickness||7)/2) {
+        if(!openDoorway(point,path[i-1],path[i],home.openings))return false;
       }
     }
   }
@@ -362,6 +377,14 @@ export function canMove(point, home) {
     const [w,h]=furnitureFootprint(item.type),angle=-(item.rotation||0)*Math.PI/180,dx=point.x-item.x,dy=point.y-item.y;
     return Math.abs(dx*Math.cos(angle)-dy*Math.sin(angle))<w*item.scale/2+5&&Math.abs(dx*Math.sin(angle)+dy*Math.cos(angle))<h*item.scale/2+5;
   });
+}
+export function canTravel(from,to,home){
+  if(!from||![from.x,from.y,to.x,to.y].every(Number.isFinite))return false;
+  const length=Math.hypot(to.x-from.x,to.y-from.y);
+  if(length>10000)return false;
+  const steps=Math.max(1,Math.ceil(length/3));
+  for(let i=1;i<=steps;i++)if(!canMove({x:from.x+(to.x-from.x)*i/steps,y:from.y+(to.y-from.y)*i/steps},home))return false;
+  return true;
 }
 export function smoothPath(points, closed = false) {
   if (!points.length) return '';
@@ -401,6 +424,6 @@ export function validateHome(home) {
   if(home.floorFitWarnings!==undefined&&(!Array.isArray(home.floorFitWarnings)||home.floorFitWarnings.length>50||!home.floorFitWarnings.every(w=>w&&Number.isSafeInteger(w.level)&&w.level>0&&Number.isSafeInteger(w.belowLevel)&&w.belowLevel>0)))return false;
   if (!home.walls.every(w => typeof w.id === 'string' && Array.isArray(w.points) && w.points.length >= 2 && w.points.length <= 2000 && w.points.every(point))) return false;
   if(home.walls.some(w=>(w.curveMode!==undefined&&w.curveMode!=='three-point')||(w.curveMode==='three-point'&&(!w.curved||w.points.length!==3))||(w.paths!==undefined&&(!Array.isArray(w.paths)||w.paths.length>200||w.paths.some(path=>!Array.isArray(path)||path.length<2||path.length>10000||!path.every(point))))))return false;
-  if (!Array.isArray(home.custom) || home.custom.length > 50 || !home.custom.every(c => typeof c.id === 'string' && typeof c.name === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(c.src) && c.src.length < 3000000)) return false;
+  if (!Array.isArray(home.custom) || home.custom.length > 50 || !home.custom.every(c => typeof c.id === 'string' && typeof c.name === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(c.src) && c.src.length < 3000000 && (c.original===undefined||typeof c.original==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(c.original)&&c.original.length<3000000))) return false;
   return validateDesign(home)&&home.items.every(i => typeof i.id === 'string' && (CATALOG.some(c => c.type === i.type) || home.custom.some(c => c.id === i.type)) && point(i) && finite(i.rotation) && finite(i.scale) && i.scale > 0 && i.scale <= 3);
 }

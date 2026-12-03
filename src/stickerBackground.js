@@ -1,4 +1,4 @@
-// Local, edge-connected colour segmentation. Never upload the user's photo.
+// Local, edge-connected colour segmentation. Cloud cleanup is a separate action.
 // Multiple border colours handle gradients without averaging unrelated corners.
 const linear=Float32Array.from({length:256},(_,i)=>{const s=i/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;});
 const curve=n=>n>.008856?Math.cbrt(n):7.787*n+16/116;
@@ -52,14 +52,33 @@ export function removeStickerBackground({data,width,height},{strength=45}={}){
   for(let n=0;n<size;n++){
     const i=n*4;
     if(removed[n]){out[i+3]=0;continue;}
-    if(distances[n]>threshold*1.4||data[i+3]===0)continue;
+    if(distances[n]>threshold*4||data[i+3]===0)continue;
     const x=n%width,y=Math.floor(n/width);let neighbors=0;
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(x+dx>=0&&x+dx<width&&y+dy>=0&&y+dy<height&&removed[(y+dy)*width+x+dx])neighbors++;
     if(neighbors<2)continue;
+    // Recover partially covered subject pixels from I = alpha*F + (1-alpha)*B.
+    // Keeping their original RGB would leave a pale halo on dark floors.
+    const bg=models[modelAt[n]];
+    let foreground=-1,nearest=Infinity;
+    for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+      if(x+dx<0||x+dx>=width||y+dy<0||y+dy>=height)continue;
+      const at=(y+dy)*width+x+dx,d=dx*dx+dy*dy;
+      if(!removed[at]&&data[at*4+3]>240&&distances[at]>distances[n]+12&&d<nearest){foreground=at;nearest=d;}
+    }
+    if(foreground>=0){
+      const b=[bg.r,bg.g,bg.blue],f=b.map((v,k)=>data[foreground*4+k]-v),v=b.map((v,k)=>data[i+k]-v);
+      const denominator=f.reduce((sum,c)=>sum+c*c,0),alpha=v.reduce((sum,c,k)=>sum+c*f[k],0)/(denominator||1);
+      const residual=Math.hypot(...v.map((c,k)=>c-alpha*f[k]));
+      if(alpha>.03&&alpha<.98&&residual<18){
+        out[i+3]=Math.round(data[i+3]*alpha);
+        for(let k=0;k<3;k++)out[i+k]=Math.max(0,Math.min(255,(data[i+k]-b[k]*(1-alpha))/alpha));
+        continue;
+      }
+    }
+    if(distances[n]>threshold*1.4)continue;
     const alpha=Math.max(.12,Math.min(1,(distances[n]-threshold*.8)/(threshold*.6)));
     out[i+3]=Math.round(data[i+3]*alpha);
     // Remove background-colour spill from softened boundary pixels.
-    const bg=models[modelAt[n]];
     for(const [channel,key] of [[0,'r'],[1,'g'],[2,'blue']])out[i+channel]=Math.max(0,Math.min(255,(data[i+channel]-bg[key]*(1-alpha))/alpha));
   }
   return out;
@@ -72,4 +91,16 @@ export async function makeStickerCutout(src,strength=45){
   const image=ctx.getImageData(0,0,canvas.width,canvas.height);
   image.data.set(removeStickerBackground(image,{strength}));ctx.putImageData(image,0,0);
   return canvas.toDataURL('image/png');
+}
+
+export async function exportStickerImage(src,{maxSide=1280,mime='image/png',maxLength=2800000}={}){
+  const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error('This image could not be opened.'));image.src=src;});
+  const canvas=document.createElement('canvas'),scale=Math.min(1,maxSide/Math.max(img.width,img.height));
+  canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+  for(;;){
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    const result=canvas.toDataURL(mime,.95);if(result.length<maxLength)return result;
+    if(Math.max(canvas.width,canvas.height)<=64)throw new Error('Choose a smaller image.');
+    canvas.width=Math.max(1,Math.round(canvas.width*.8));canvas.height=Math.max(1,Math.round(canvas.height*.8));
+  }
 }

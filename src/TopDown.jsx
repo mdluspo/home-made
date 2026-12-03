@@ -331,8 +331,8 @@ export function TopDownPreview({type,custom}){
   const b=furnitureVisualBounds(type),size=Math.max(b.width,b.height)+12,cx=b.x+b.width/2,cy=b.y+b.height/2;
   return <svg className="topdown-preview" viewBox={`${cx-size/2} ${cy-size/2} ${size} ${size}`} aria-hidden="true"><TopDownFurniture type={type} custom={custom}/></svg>;
 }
-export function TopDownCharacter({x,y,color='#9cae80'}){
-  return <Character x={x} y={y} color={color} className="topdown-character"/>;
+export function TopDownCharacter(props){
+  return <Character {...props} className="topdown-character"/>;
 }
 
 export function FurnitureSelection({item,onResize}){

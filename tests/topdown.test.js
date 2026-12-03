@@ -121,6 +121,6 @@ test('exploration places the character directly in the plan coordinate system',(
   const markup=render(TopDownCharacter,{x:350,y:260,color:'#aabb88',name:'Old name',sitting:true});
   assert.match(markup,/transform="translate\(350 260\)"/);
   assert.match(markup,/<circle r="12" fill="#aabb88"/);
-  assert.match(markup,/>player<\/text>/);
-  assert.doesNotMatch(markup,/<path|<ellipse|Old name/);
+  assert.match(markup,/>Old name<\/text>/);
+  assert.doesNotMatch(markup,/NaN|undefined/);
 });

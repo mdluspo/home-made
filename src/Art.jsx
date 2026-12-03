@@ -156,10 +156,14 @@ export function ItemPreview({ type, custom, className = '' }) {
   return <svg className={className} viewBox="-145 -210 290 270" aria-hidden="true"><Furniture type={type} custom={custom}/></svg>;
 }
 
-export function Character({ x, y, color = '#9cae80', className = 'character' }) {
+export function Character({ x, y, color = '#9cae80', name='player',face='smile',accessory='none', className = 'character' }) {
   return <g transform={`translate(${x} ${y})`} className={className} style={{ pointerEvents: 'none' }}>
     <circle r="12" fill={color} stroke="#69735b" strokeWidth="1.5"/>
-    <text y="-20" textAnchor="middle" fill="#657653" fontSize="11" paintOrder="stroke" stroke="#f7f3df" strokeWidth="3" strokeLinejoin="round">player</text>
+    {face!=='plain'&&<g stroke="#46513b" strokeWidth="1.3" fill="none" strokeLinecap="round">{face==='sleepy'?<path d="m-6-2 3 1 2-1m3 0 3 1 2-1"/>:<><circle cx="-4" cy="-2" r=".8" fill="#46513b"/><circle cx="4" cy="-2" r=".8" fill="#46513b"/></>}{face==='surprised'?<ellipse cy="4" rx="2" ry="2.5"/>:<path d="M-3 3q3 4 6 0"/>}</g>}
+    {accessory==='sprout'&&<g stroke="#607946" strokeWidth="1"><path d="M0-11v-7"/><path d="M0-15q-10 0-6-6 7 0 6 6M0-17q0-8 7-6 0 7-7 6" fill="#a4bc7c"/></g>}
+    {accessory==='bow'&&<path d="M5-11q-10-10-9-1 0 4 9 1 10 5 9-2 0-7-9 2" fill="#cd9a9d" stroke="#946f75" strokeWidth="1"/>}
+    {accessory==='hat'&&<path d="M-15-9h30M-9-10l2-10H7l2 10" fill="#d8bb81" stroke="#87764f" strokeWidth="2" strokeLinejoin="round"/>}
+    <text y={accessory==='none'?-20:-29} textAnchor="middle" fill="#657653" fontSize="11" paintOrder="stroke" stroke="#f7f3df" strokeWidth="3" strokeLinejoin="round">{name}</text>
   </g>;
 }
 

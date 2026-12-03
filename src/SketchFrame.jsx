@@ -1,4 +1,5 @@
 import React from 'react';
+import './sketchFrame.css';
 
 // Drawn contours, kept separate from text and the precise floor-plan geometry.
 export function SketchFrame({ shape = 'paper' }) {

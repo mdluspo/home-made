@@ -1,0 +1,20 @@
+.login-screen{height:100dvh;min-height:0;display:flex;flex-direction:column;padding:30px 20px;background:radial-gradient(ellipse at 25% 20%,#dce5c9 0,transparent 55%),radial-gradient(ellipse at 85% 90%,#e7dabb 0,transparent 50%),#eeefdf;overflow:auto}
+.login-card{position:relative;isolation:isolate;flex-shrink:0;margin:auto;width:min(440px,100%);padding:38px 42px 32px;text-align:center;color:#59684e;--frame-paper:#fbf7e9;--frame-ink:#a1ac8e}
+.login-card>.sketch-frame{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.login-illustration{display:flex;align-items:flex-end;justify-content:center;gap:15px;color:#82966a;margin:0 0 25px}
+.login-illustration>svg:first-child{transform:rotate(-12deg);margin-bottom:3px}
+.login-illustration>svg:last-child{transform:rotate(12deg)}
+.login-card .eyebrow{font-size:8px;letter-spacing:1.5px;color:#839273}
+.login-card h1{font-family:var(--hand);font-size:55px;font-weight:500;letter-spacing:-2px;margin:7px 0 8px;color:#526344}
+.login-card>p{font-size:12px;line-height:1.9;color:#7c896c;margin:0 0 25px}
+.login-card form{text-align:left}
+.login-card .form-label{font-size:11px;margin:0 0 8px;color:#637253}
+.login-card input{width:100%;border:1.5px solid #acb79b;background:#fffdf3;border-radius:5px;padding:13px 12px;font:inherit;font-size:14px;color:#526344;outline:none}
+.login-card input:focus{border-color:#7d9467;box-shadow:0 0 0 3px #9bb48122}
+.login-card form>small{display:block;font-size:10px;line-height:1.7;color:#8a947d;margin:9px 0 0}
+.login-card .login-error{font-size:11px;line-height:1.6;color:#a35f52;min-height:18px;margin:8px 0}
+.login-card .button{font-size:12px;min-height:46px;gap:10px}
+.login-footnote{display:block;font-size:9px;line-height:1.8;color:#94a185;margin-top:23px}
+.menu-username{display:block;padding:10px 12px 8px;font-size:11px;color:#6f815e;border-bottom:1px solid #b8c1a650;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis}
+.game-menu{max-height:calc(100dvh - 110px);overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:500px){.login-card{padding:30px 26px 26px}.login-card h1{font-size:48px}.login-card>p{font-size:11px}}

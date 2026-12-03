@@ -31,19 +31,6 @@
 .furniture-name-row{display:flex;align-items:center;gap:4px;min-width:0;padding:4px 7px 0 10px}.furniture-name-row .furniture-name{padding:0;flex:1;min-width:0}.sticker-rename-button{width:20px;height:20px;display:grid;place-items:center;flex-shrink:0;color:#84956f;border-radius:4px}.sticker-rename-button:hover{background:#e4ead8;color:#657c51}.sticker-rename-button svg{width:12px;height:12px}
 .app button:focus-visible { outline: 2px solid #77613a; outline-offset: 4px; }
 .app .workspace.building { background-color: #eeeee2; }
-.app .sketch-frame {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  color: #8d9b77;
-  pointer-events: none;
-  overflow: visible;
-  z-index: -1;
-}
-.sketch-contour { fill: var(--frame-paper, #faf6e6); stroke: var(--frame-ink, #8d9b77); stroke-width: 1.7px; stroke-linejoin: round; }
-.sketch-retrace { fill: none; stroke: var(--frame-ink, #8d9b77); stroke-width: .7px; opacity: .5; stroke-linecap: round; }
 .app .mode-switch button > .sketch-frame,
 .app .game-social button > .sketch-frame,
 .app .home-plaque > .sketch-frame { width: 100%; height: 100%; margin: 0; }
@@ -679,3 +666,7 @@
   .app.is-uploading .library-panel { z-index: 25; }
   .sticker-upload-actions .button { min-width: 100px; }
 }
+
+.back-home-button{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 16px;background:#f8f1db;color:#526345;border:1.5px solid #879774;border-radius:8px;box-shadow:0 3px 0 #70805c22;font-size:13px;transition:background .15s,transform .15s}
+.back-home-button span{text-align:left;font-weight:600}.back-home-button small{display:block;font-size:9px;font-weight:400;margin-top:4px;color:#7a896b}.back-home-button:hover:enabled{background:#e5edda;transform:translateY(-1px)}.back-home-button:disabled{opacity:.55;cursor:default}.back-home-button:focus-visible{outline:3px solid #8fa577;outline-offset:4px}
+@media(max-width:600px){.back-home-button{padding:8px 10px;gap:8px;min-height:46px;font-size:11px}.back-home-button small{font-size:8px}.back-home-button>svg:last-child{display:none}}
