@@ -23,7 +23,6 @@ export const CATALOG = [
   { type: 'fridge', name: 'Refrigerator', category: 'Kitchen', color: '#9fac94', tag: 'Keep the good things fresh', w: 100, h: 175 },
   { type: 'nightstand', name: 'Nightstand', category: 'Bedroom', color: '#b99570', tag: 'Your book goes here', w: 85, h: 85 },
   { type: 'mirror', name: 'Mirror', category: 'Bedroom', color: '#b99570', tag: 'Hello, lovely', w: 80, h: 145 },
-  { type: 'cat', name: 'Cat', category: 'Decor', color: '#d5b281', tag: 'Already feels at home', w: 85, h: 65 },
   { type: 'coffeeTable', name: 'Coffee table', category: 'Living room', color: '#bd966b', tag: 'For mugs and magazines', w: 125, h: 85 },
   { type: 'tvStand', name: 'TV stand', category: 'Living room', color: '#9b8062', tag: 'The quiet centre of the room', w: 155, h: 70 },
   { type: 'ottoman', name: 'Ottoman', category: 'Living room', color: '#b8a17d', tag: 'Put your feet up', w: 85, h: 70 },
@@ -67,12 +66,10 @@ export const CATALOG = [
   { type: 'trashBin', name: 'Trash bin', category: 'Utility', color: '#9ca497', tag: 'A place for the odds and ends', w: 48, h: 55 },
   { type: 'ironingBoard', name: 'Ironing board', category: 'Utility', color: '#a3b38c', tag: 'Smooth out the day', w: 125, h: 42 },
   { type: 'entryTable', name: 'Entry table', category: 'Entry', color: '#b28a62', tag: 'Welcome home', w: 135, h: 48 },
-  { type: 'petBed', name: 'Pet bed', category: 'Pets', color: '#b99d82', tag: 'A soft spot for a friend', w: 78, h: 65 },
-  { type: 'petBowl', name: 'Pet bowls', category: 'Pets', color: '#b7a06f', tag: 'Dinner for the furry ones', w: 55, h: 35 },
 ];
-const FOOTPRINTS={fence:[80,8],sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],cat:[32,24],coffeeTable:[72,45],tvStand:[95,34],ottoman:[45,36],bench:[80,32],television:[76,24],diningChair:[30,34],barStool:[26,32],kitchenIsland:[110,48],dishwasher:[42,34],microwave:[38,28],wardrobe:[90,34],dresser:[78,34],vanity:[66,36],desk:[88,38],officeChair:[34,36],toilet:[36,42],sink:[48,30],bathtub:[100,42],shower:[58,58],washer:[44,42],dryer:[44,42],coatRack:[30,42],shoeRack:[78,28],sectional:[145,65],recliner:[58,48],sideTable:[38,38],fireplace:[82,34],diningTable:[120,62],bar:[115,32],pantry:[55,34],upperCabinet:[78,28],coffeeCart:[48,34],bunkBed:[62,98],crib:[62,44],hamper:[34,34],bookcase:[68,28],filingCabinet:[36,38],printer:[42,28],bathroomCabinet:[55,28],towelRack:[42,18],trashBin:[30,32],ironingBoard:[82,28],entryTable:[88,30],petBed:[50,40],petBowl:[35,22]};
+const FOOTPRINTS={fence:[80,8],sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],coffeeTable:[72,45],tvStand:[95,34],ottoman:[45,36],bench:[80,32],television:[76,24],diningChair:[30,34],barStool:[26,32],kitchenIsland:[110,48],dishwasher:[42,34],microwave:[38,28],wardrobe:[90,34],dresser:[78,34],vanity:[66,36],desk:[88,38],officeChair:[34,36],toilet:[36,42],sink:[48,30],bathtub:[100,42],shower:[58,58],washer:[44,42],dryer:[44,42],coatRack:[30,42],shoeRack:[78,28],sectional:[145,65],recliner:[58,48],sideTable:[38,38],fireplace:[82,34],diningTable:[120,62],bar:[115,32],pantry:[55,34],upperCabinet:[78,28],coffeeCart:[48,34],bunkBed:[62,98],crib:[62,44],hamper:[34,34],bookcase:[68,28],filingCabinet:[36,38],printer:[42,28],bathroomCabinet:[55,28],towelRack:[42,18],trashBin:[30,32],ironingBoard:[82,28],entryTable:[88,30]};
 export const furnitureFootprint=type=>FOOTPRINTS[type]||[70,70];
-const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,cat:9,coffeeTable:12,tvStand:16,ottoman:12,bench:12,television:14,diningChair:16,barStool:18,kitchenIsland:16,dishwasher:14,microwave:12,wardrobe:20,dresser:16,vanity:16,desk:14,officeChair:18,toilet:12,sink:12,bathtub:10,shower:8,washer:16,dryer:16,coatRack:34,shoeRack:12,sectional:22,recliner:20,sideTable:14,fireplace:18,diningTable:15,bar:14,pantry:18,upperCabinet:22,coffeeCart:16,bunkBed:42,crib:16,hamper:12,bookcase:26,filingCabinet:16,printer:12,bathroomCabinet:18,towelRack:15,trashBin:12,ironingBoard:14,entryTable:14,petBed:10,petBowl:6};
+const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,coffeeTable:12,tvStand:16,ottoman:12,bench:12,television:14,diningChair:16,barStool:18,kitchenIsland:16,dishwasher:14,microwave:12,wardrobe:20,dresser:16,vanity:16,desk:14,officeChair:18,toilet:12,sink:12,bathtub:10,shower:8,washer:16,dryer:16,coatRack:34,shoeRack:12,sectional:22,recliner:20,sideTable:14,fireplace:18,diningTable:15,bar:14,pantry:18,upperCabinet:22,coffeeCart:16,bunkBed:42,crib:16,hamper:12,bookcase:26,filingCabinet:16,printer:12,bathroomCabinet:18,towelRack:15,trashBin:12,ironingBoard:14,entryTable:14};
 export function furnitureVisualBounds(type){
   const [w,h]=furnitureFootprint(type),rise=FURNITURE_RISE[type]||0,extra=type==='lamp'?7:4;
   return {x:-w/2-extra,y:-h/2-rise-3,width:w+extra*2,height:h+rise+11};
@@ -93,8 +90,9 @@ export const DEFAULT_BOUNDARY = [];
 export const planToWorld = p => ({ x: 540 + (p.x - 540) * .78 - (p.y - 385) * .78, y: 445 + (p.x - 540) * .4 + (p.y - 385) * .4 });
 export const worldToPlan = p => ({ x: 540 + ((p.x - 540) / .78 + (p.y - 445) / .4) / 2, y: 385 + ((p.y - 445) / .4 - (p.x - 540) / .78) / 2 });
 export function migrateHome(home) {
-  if (home.geometryVersion === 2) return home.name === 'My little sanctuary' || home.name === 'Little sanctuary' ? { ...home, name: 'My house' } : home;
-  const originalItems = home.items.filter(i => !i.id.endsWith('-initial'));
+  const withoutAnimals={...home,items:(home.items||[]).filter(i=>!['cat','petBed','petBowl'].includes(i.type))};
+  if (home.geometryVersion === 2) return withoutAnimals.name === 'My little sanctuary' || withoutAnimals.name === 'Little sanctuary' ? { ...withoutAnimals, name: 'My house' } : withoutAnimals;
+  const originalItems = withoutAnimals.items.filter(i => !i.id.endsWith('-initial'));
   return { ...home, name: home.name === 'My little sanctuary' || home.name === 'Little sanctuary' ? 'My house' : home.name, geometryVersion: 2,
     items: originalItems.map(i => ({ ...i, ...worldToPlan(i) })),
     boundary: home.boundary.map(worldToPlan),
