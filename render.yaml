@@ -1,0 +1,26 @@
+# This creates a paid web service and persistent disk when deployed on Render.
+# It does not deploy anything merely by being committed to this repository.
+services:
+  - type: web
+    name: home-made-world
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    numInstances: 1
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: WORLD_DATA_DIR
+        value: /var/data/home-made
+      - key: ALLOWED_ORIGINS
+        value: https://home-made-ecru.vercel.app
+    disk:
+      name: home-made-world-data
+      mountPath: /var/data
+      sizeGB: 1

@@ -2,6 +2,21 @@
 
 The Vite website can run on Vercel. The current world server stores players and houses in a JSON file and broadcasts live changes within one Node process. Run that server as one persistent instance with a persistent disk; a static Vite deployment does not run it. Do not run this file-based world on ephemeral function storage or multiple replicas.
 
+## Current Vercel site: connect the missing backend
+
+The website is `https://home-made-ecru.vercel.app`. On inspection, both `/api/health` and `POST /api/session` returned Vercel's `404 NOT_FOUND`. The website deployed successfully; the world API is not present at that address. Rebuilding this static website alone does not start the world server.
+
+The included `render.yaml` prepares a single Node service in Singapore with a 1 GB persistent disk, health checks, and the correct allowed website origin. **Deploying this Blueprint creates paid resources.** Review [Render's pricing](https://render.com/pricing) before confirming creation; [persistent disks require a paid service](https://render.com/docs/disks). No cloud resources have been created by adding this file.
+
+1. Commit and push `render.yaml` and the application changes to the GitHub repository.
+2. In Render, choose **New → Blueprint**, connect `mdluspo/home-made`, review the service and disk, and deploy it. See [Render Blueprints](https://render.com/docs/infrastructure-as-code).
+3. Copy the service's actual HTTPS URL from Render. Do not assume the service name determines the final URL.
+4. Open `https://YOUR-ACTUAL-SERVER/api/health` and confirm it returns `{"service":"home-made","ready":true}`.
+5. In this Vercel project's **Settings → Environment Variables**, set `VITE_WORLD_URL` to that actual HTTPS server URL for **Production**. No `/api` suffix and no `localhost` address.
+6. Redeploy the Vercel website, then join at `https://home-made-ecru.vercel.app`.
+
+The backend starts a new empty hosted world unless you migrate an existing world as described below. Browser drafts stay on their existing device. If you use a different backend host, keep the same environment settings and persistent disk arrangement.
+
 ## World server
 
 Use a Node web service on a host with persistent disks (or your own server):
