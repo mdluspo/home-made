@@ -24,10 +24,33 @@ export const CATALOG = [
   { type: 'nightstand', name: 'Nightstand', category: 'Bedroom', color: '#b99570', tag: 'Your book goes here', w: 85, h: 85 },
   { type: 'mirror', name: 'Mirror', category: 'Bedroom', color: '#b99570', tag: 'Hello, lovely', w: 80, h: 145 },
   { type: 'cat', name: 'Cat', category: 'Decor', color: '#d5b281', tag: 'Already feels at home', w: 85, h: 65 },
+  { type: 'coffeeTable', name: 'Coffee table', category: 'Living room', color: '#bd966b', tag: 'For mugs and magazines', w: 125, h: 85 },
+  { type: 'tvStand', name: 'TV stand', category: 'Living room', color: '#9b8062', tag: 'The quiet centre of the room', w: 155, h: 70 },
+  { type: 'ottoman', name: 'Ottoman', category: 'Living room', color: '#b8a17d', tag: 'Put your feet up', w: 85, h: 70 },
+  { type: 'bench', name: 'Bench', category: 'Living room', color: '#b38b62', tag: 'A useful place to pause', w: 130, h: 55 },
+  { type: 'television', name: 'Television', category: 'Living room', color: '#65736a', tag: 'Movie night ready', w: 115, h: 50 },
+  { type: 'diningChair', name: 'Dining chair', category: 'Dining', color: '#c39a6e', tag: 'Pull up a seat', w: 55, h: 62 },
+  { type: 'barStool', name: 'Bar stool', category: 'Dining', color: '#b58b63', tag: 'A perch at the counter', w: 48, h: 58 },
+  { type: 'kitchenIsland', name: 'Kitchen island', category: 'Kitchen', color: '#b99570', tag: 'The heart of the kitchen', w: 170, h: 90 },
+  { type: 'dishwasher', name: 'Dishwasher', category: 'Kitchen', color: '#a8b5a4', tag: 'The after-dinner helper', w: 75, h: 70 },
+  { type: 'microwave', name: 'Microwave', category: 'Kitchen', color: '#8d9b91', tag: 'Quick and easy', w: 70, h: 55 },
+  { type: 'wardrobe', name: 'Wardrobe', category: 'Bedroom', color: '#a98261', tag: 'Room for all your clothes', w: 135, h: 55 },
+  { type: 'dresser', name: 'Dresser', category: 'Bedroom', color: '#b48c67', tag: 'A drawer for everything', w: 125, h: 55 },
+  { type: 'vanity', name: 'Vanity', category: 'Bedroom', color: '#bd9a74', tag: 'A little getting-ready corner', w: 105, h: 60 },
+  { type: 'desk', name: 'Desk', category: 'Office', color: '#b18a63', tag: 'A place to focus', w: 135, h: 65 },
+  { type: 'officeChair', name: 'Office chair', category: 'Office', color: '#7f927b', tag: 'Settle in and get things done', w: 62, h: 62 },
+  { type: 'toilet', name: 'Toilet', category: 'Bathroom', color: '#e0e1d2', tag: 'A bathroom essential', w: 58, h: 72 },
+  { type: 'sink', name: 'Bathroom sink', category: 'Bathroom', color: '#d8ddd1', tag: 'Freshen up', w: 78, h: 55 },
+  { type: 'bathtub', name: 'Bathtub', category: 'Bathroom', color: '#d7dfd3', tag: 'Long, quiet soaks', w: 155, h: 72 },
+  { type: 'shower', name: 'Shower', category: 'Bathroom', color: '#b9d0c4', tag: 'A bright start to the day', w: 90, h: 90 },
+  { type: 'washer', name: 'Washing machine', category: 'Utility', color: '#b5c0b4', tag: 'Fresh clothes ahead', w: 70, h: 70 },
+  { type: 'dryer', name: 'Dryer', category: 'Utility', color: '#c1c8b9', tag: 'Warm and cosy', w: 70, h: 70 },
+  { type: 'coatRack', name: 'Coat rack', category: 'Entry', color: '#9d7d5e', tag: 'Drop your things here', w: 55, h: 105 },
+  { type: 'shoeRack', name: 'Shoe rack', category: 'Entry', color: '#a78362', tag: 'A place for every pair', w: 115, h: 45 },
 ];
-const FOOTPRINTS={fence:[80,8],sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],cat:[32,24]};
+const FOOTPRINTS={fence:[80,8],sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],cat:[32,24],coffeeTable:[72,45],tvStand:[95,34],ottoman:[45,36],bench:[80,32],television:[76,24],diningChair:[30,34],barStool:[26,32],kitchenIsland:[110,48],dishwasher:[42,34],microwave:[38,28],wardrobe:[90,34],dresser:[78,34],vanity:[66,36],desk:[88,38],officeChair:[34,36],toilet:[36,42],sink:[48,30],bathtub:[100,42],shower:[58,58],washer:[44,42],dryer:[44,42],coatRack:[30,42],shoeRack:[78,28]};
 export const furnitureFootprint=type=>FOOTPRINTS[type]||[70,70];
-const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,cat:9};
+const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,cat:9,coffeeTable:12,tvStand:16,ottoman:12,bench:12,television:14,diningChair:16,barStool:18,kitchenIsland:16,dishwasher:14,microwave:12,wardrobe:20,dresser:16,vanity:16,desk:14,officeChair:18,toilet:12,sink:12,bathtub:10,shower:8,washer:16,dryer:16,coatRack:34,shoeRack:12};
 export function furnitureVisualBounds(type){
   const [w,h]=furnitureFootprint(type),rise=FURNITURE_RISE[type]||0,extra=type==='lamp'?7:4;
   return {x:-w/2-extra,y:-h/2-rise-3,width:w+extra*2,height:h+rise+11};

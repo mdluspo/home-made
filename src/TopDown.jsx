@@ -321,6 +321,29 @@ export function TopDownFurniture({type,custom,finish,item}){
       <path d="M-12-7h2m5 0h2m-5 4 1 1 1-1" fill="none" strokeWidth="1"/>
       <path d="M8-6q15 4 3 11-9 5-8-1" fill="none" stroke="#b6956e" strokeWidth="3"/>
     </>;break;
+    case 'coffeeTable':art=<>
+      {feet(w/2-12,8)}<ellipse className="sprite-front-face" cy="2" rx={w/2} ry={h/2-7} fill="#ad845d"/><ellipse cy="-6" rx={w/2} ry={h/2-7} fill="#d6b083"/>
+      <ellipse cx="-16" cy="-9" rx="8" ry="5" fill="#eee4cc"/><path d="M-20-10h8m24 7h15" stroke="#a17b58"/>
+    </>;break;
+    case 'tvStand':case 'bench':case 'shoeRack':art=<>
+      {feet(w/2-10,h/2-2)}{face('#9f7958',y+4,h/2-1)}<rect x={x} y={y-12} width={w} height="16" rx="2" fill="#c39a6c"/>
+      {type==='shoeRack'&&<><path d={`M${x+5} ${y+12}h${w-10}M${x+5} ${y+22}h${w-10}`} stroke="#8d6b50"/><path d={`M${x+12} ${y+13}v9m${w-24} -9v9`} stroke="#8d6b50"/></>}
+      {type==='tvStand'&&<><rect x={x+7} y={y+9} width={w/2-10} height={h/2-5} rx="1" fill="#b48a62"/><rect x={w/2+3} y={y+9} width={w/2-10} height={h/2-5} rx="1" fill="#b48a62"/></>}
+    </>;break;
+    case 'ottoman':art=<>{feet(w/2-9,h/2-2)}<rect className="sprite-front-face" x={x+2} y={y+4} width={w-4} height={h/2} rx="7" fill="#a98b70"/><rect x={x} y={y-12} width={w} height={h/2+10} rx="8" fill="#c4a987"/><path d={`M${x+8} ${y-5}h${w-16}`} stroke="#ded0b0"/></>;break;
+    case 'television':art=<>{face('#4e5b57',y+4,14)}<rect x={x} y={y-18} width={w} height={h-2} rx="3" fill="#39443f"/><rect x={x+5} y={y-13} width={w-10} height={h-13} rx="2" fill="#9fb6a7"/><path d="M-8 18h16m-4-4v4" stroke="#59675d" strokeWidth="2"/></>;break;
+    case 'diningChair':case 'barStool':art=<>{feet(w/2-5,h/2-2)}<rect x={x+3} y={y-13} width={w-6} height="22" rx="4" fill="#c79d70"/><rect x={x+7} y={y-8} width={w-14} height="15" rx="3" fill="#e1c395"/>{type==='barStool'&&<path d={`M${x+5} ${y+17}h${w-10}M0 ${y+7}v${h/2}`} stroke="#96704f" strokeWidth="3"/>}</>;break;
+    case 'kitchenIsland':art=<>{face('#9d7859',y+5,h/2-1)}<rect x={x} y={y-16} width={w} height="22" rx="3" fill="#d1ae80"/><path d={`M${x+8} ${y-8}h${w-16}`} stroke="#efe0bd"/><circle cx={-18} cy={y-5} r="5" fill="#a5b08e"/><circle cx={0} cy={y-5} r="5" fill="#a5b08e"/><circle cx={18} cy={y-5} r="5" fill="#a5b08e"/></>;break;
+    case 'dishwasher':case 'microwave':art=<>{face('#7d8e86',y+5,h/2)}<rect x={x} y={y-15} width={w} height="22" rx="2" fill="#c3cec2"/><rect x={x+6} y={y-9} width={w-12} height={type==='microwave'?h/2-2:8} rx="1" fill="#65766f"/>{type==='dishwasher'&&<path d={`M${x+9} ${y+13}h${w-18}`} stroke="#e5dfc2"/>}</>;break;
+    case 'wardrobe':case 'dresser':case 'vanity':art=<>{feet(w/2-7,h/2-2)}{face('#a47b59',y+5,h/2-1)}<rect x={x} y={y-17} width={w} height="23" rx="2" fill="#cfaa7d"/>{type==='wardrobe'?<path d={`M0 ${y-16}v${h-3}M-4 ${y-7}h2m4 0h2`} stroke="#96704f" strokeWidth="2"/>:type==='dresser'?<path d={`M${x+8} ${y-7}h${w-16}M${x+8} ${y+7}h${w-16}`} stroke="#977252"/>:<><rect x={x+8} y={y-7} width={w-16} height={h/2} fill="#dce8df"/><path d={`M${x+12} ${y+4}l${w-24} -8`} stroke="#fff"/></>}</>;break;
+    case 'desk':art=<>{feet(w/2-11,8)}{face('#a47b59',y+6,h/2-1)}<rect x={x} y={y-15} width={w} height="19" rx="2" fill="#cfaa7d"/><rect x={x+10} y={y+12} width={w-20} height="8" rx="1" fill="#b38b64"/></>;break;
+    case 'officeChair':art=<>{feet(w/2-7,h/2-2)}<ellipse className="sprite-front-face" cy="8" rx={w/2-4} ry="10" fill="#667d6d"/><rect x={x+5} y={y-17} width={w-10} height="26" rx="7" fill="#819880"/><path d={`M${x+10} ${y-9}h${w-20}`} stroke="#b7c9aa"/></>;break;
+    case 'toilet':art=<>{face('#c7d1c6',y+5,16)}<ellipse cy="-2" rx={w/2-3} ry={h/2-8} fill="#e7eadf"/><ellipse cy="-3" rx={w/2-9} ry={h/2-15} fill="#b9cec1"/><rect x={x+7} y={y-20} width={w-14} height="12" rx="4" fill="#edf0e6"/></>;break;
+    case 'sink':art=<>{face('#b8c9bc',y+5,h/2-1)}<rect x={x} y={y-15} width={w} height="20" rx="5" fill="#e3e8dc"/><ellipse cy={y<-100?-4:-5} rx={w/2-10} ry="6" fill="#b4ccc0"/><path d="M0-10v-12q0-7 8-7h5" fill="none" stroke="#7e9889" strokeWidth="2.5"/></>;break;
+    case 'bathtub':art=<>{face('#b7cbbf',y+7,h/2-1)}<rect x={x} y={y-15} width={w} height={h-4} rx="16" fill="#e1e8de"/><rect x={x+8} y={y-8} width={w-16} height={h-10} rx="12" fill="#b8d1c4"/><path d={`M${x+12} ${y-2}h${w-24}`} stroke="#f4f5e9"/></>;break;
+    case 'shower':art=<><rect x={x} y={y-15} width={w} height={h-3} rx="8" fill="#d4e3d8"/><path d={`M${x+10} ${y-8}h${w-20}M${x+10} ${y-8}v${h-18}M${x+10} ${y+8}h${w-20}`} stroke="#7fa492" strokeWidth="2"/><path d="M0-19q0-11 12-11" fill="none" stroke="#718e80" strokeWidth="2"/><path d="M10-27h10" stroke="#718e80" strokeWidth="2"/></>;break;
+    case 'washer':case 'dryer':art=<>{face('#94a89d',y+5,h/2)}<rect x={x} y={y-16} width={w} height="24" rx="3" fill="#c7d0c4"/><circle cy={y<-100?-2:-3} r={w/2-9} fill="#82978b"/><circle cy={y<-100?-2:-3} r={w/2-14} fill="#b8d0c4"/><path d={`M${x+8} ${y-11}h${w-16}`} stroke="#eef0de"/></>;break;
+    case 'coatRack':art=<>{face('#936d50',y+8,h/2)}<path d={`M0 ${y+10}v${h/2+12}M${x+7} ${y-18}h${w-14}`} stroke="#9a7554" strokeWidth="4"/><path d="M0-32v14m-12-7h24" stroke="#9a7554" strokeWidth="3"/><circle cx="-12" cy="-25" r="4" fill="#d2a574"/><circle cx="12" cy="-25" r="4" fill="#d2a574"/></>;break;
     default:art=custom?<image href={custom.src} x={x} y={y} width={w} height={h} preserveAspectRatio="xMidYMid meet"/>:box('#c9cbb1');
   }
   return <g className={`topdown-furniture sprite-${type}`} data-perspective={custom?'sticker':'three-quarter'} stroke="#69755c" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
