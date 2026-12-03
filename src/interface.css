@@ -670,3 +670,15 @@
 .back-home-button{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 16px;background:#f8f1db;color:#526345;border:1.5px solid #879774;border-radius:8px;box-shadow:0 3px 0 #70805c22;font-size:13px;transition:background .15s,transform .15s}
 .back-home-button span{text-align:left;font-weight:600}.back-home-button small{display:block;font-size:9px;font-weight:400;margin-top:4px;color:#7a896b}.back-home-button:hover:enabled{background:#e5edda;transform:translateY(-1px)}.back-home-button:disabled{opacity:.55;cursor:default}.back-home-button:focus-visible{outline:3px solid #8fa577;outline-offset:4px}
 @media(max-width:600px){.back-home-button{padding:8px 10px;gap:8px;min-height:46px;font-size:11px}.back-home-button small{font-size:8px}.back-home-button>svg:last-child{display:none}}
+.app .outdoor-drawing-hint{display:flex!important;bottom:82px;max-width:calc(100% - 150px);white-space:normal;gap:8px;align-items:center}
+.floor-area-inspector{top:112px;flex-wrap:wrap;width:max-content;max-width:calc(100% - 40px)}
+.floor-area-inspector input[type=checkbox]{width:15px;height:15px}
+.floor-area-inspector small{font-size:10px}
+
+/* Keep every editor flyout inside the screen, with its own scroll area. */
+.tool-flyout,.game-menu,.floor-context-menu{box-sizing:border-box;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9ca983 #f6f1de;-webkit-overflow-scrolling:touch}
+.tool-flyout{max-height:calc(100dvh - 112px);min-width:min(280px,calc(100vw - 110px));max-width:calc(100vw - 110px);scroll-padding-block:12px}
+.tool-flyout small{white-space:normal}
+.tool-flyout-heading{position:sticky;top:-10px;z-index:1;background:#f7f2df}
+.game-menu{max-height:calc(100dvh - 120px);background-color:#f8f3e2}
+.floor-context-menu{max-height:calc(100dvh - 24px);background-color:#f8f3e2}

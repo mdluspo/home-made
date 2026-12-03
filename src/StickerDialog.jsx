@@ -34,7 +34,7 @@ export function StickerDialog({busy=false,processing=false,src,original,name,onN
 // it. Its fixed width is reserved before the name is ellipsized.
 export function FurnitureCard({item,selected,editable,onPlace,onRename,onRefine}){
   return <article className={`furniture-card ${selected?'selected':''}`}>
-    <button type="button" className="furniture-place-button" disabled={!editable} draggable={editable} onDragStart={e=>{e.dataTransfer.setData('application/home-made',item.type);e.dataTransfer.effectAllowed='copy';}} onClick={onPlace} title={`${item.name} — click to place, or drag into your room`}>
+    <button type="button" className="furniture-place-button" disabled={!editable} draggable={editable&&item.type!=='fence'} onDragStart={e=>{e.dataTransfer.setData('application/home-made',item.type);e.dataTransfer.effectAllowed='copy';}} onClick={onPlace} title={item.type==='fence'?'Wooden fence — click to draw connected segments':`${item.name} — click to place, or drag into your room`}>
       <span className="furniture-card-art"><TopDownPreview type={item.type} custom={item.src?item:null}/><span className="add-piece"><Plus size={13}/></span></span>
     </button>
     <div className="furniture-name-row"><button type="button" className="furniture-name" title={item.name} disabled={!editable} onClick={onPlace}>{item.name}</button>{item.src&&<button className="sticker-rename-button" type="button" title={`Rename ${item.name}`} aria-label={`Rename ${item.name}`} disabled={!editable} onClick={onRename}><Feather size={14}/></button>}</div>

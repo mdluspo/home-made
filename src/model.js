@@ -1,8 +1,11 @@
 import polygonClipping from 'polygon-clipping';
 import {validateDesign} from './design.js';
 import {dividerControls,dividerId,dividerPoints,dividerPolylines} from './dividers.js';
+import {exteriorSegments} from './architecture.js';
+import {fenceWorldPoints,fenceLength,MAX_FENCE_LENGTH} from './fences.js';
 
 export const CATALOG = [
+  { type:'fence',name:'Wooden fence',category:'Decor',color:'#bb966d',tag:'Click corners, double-click to finish',w:150,h:65 },
   { type: 'sofa', name: 'Sofa', category: 'Furniture', color: '#a9b68c', tag: 'A soft place to land', w: 180, h: 140 },
   { type: 'chair', name: 'Chair', category: 'Furniture', color: '#d6a374', tag: 'Just one more chapter', w: 95, h: 110 },
   { type: 'table', name: 'Table', category: 'Furniture', color: '#c39b70', tag: 'Made for slow mornings', w: 140, h: 100 },
@@ -22,9 +25,9 @@ export const CATALOG = [
   { type: 'mirror', name: 'Mirror', category: 'Bedroom', color: '#b99570', tag: 'Hello, lovely', w: 80, h: 145 },
   { type: 'cat', name: 'Cat', category: 'Decor', color: '#d5b281', tag: 'Already feels at home', w: 85, h: 65 },
 ];
-const FOOTPRINTS={sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],cat:[32,24]};
+const FOOTPRINTS={fence:[80,8],sofa:[110,48],chair:[45,46],table:[64,52],shelf:[90,26],bed:[82,108],cabinet:[82,32],plant:[38,38],fern:[34,34],lamp:[26,26],rug:[140,95],art:[42,28],books:[25,19],kettle:[28,28],stove:[48,48],fridge:[45,48],nightstand:[36,32],mirror:[38,18],cat:[32,24]};
 export const furnitureFootprint=type=>FOOTPRINTS[type]||[70,70];
-const FURNITURE_RISE={sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,cat:9};
+const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,cat:9};
 export function furnitureVisualBounds(type){
   const [w,h]=furnitureFootprint(type),rise=FURNITURE_RISE[type]||0,extra=type==='lamp'?7:4;
   return {x:-w/2-extra,y:-h/2-rise-3,width:w+extra*2,height:h+rise+11};
@@ -104,10 +107,10 @@ export function snapSection(section,others,tolerance=18){
   }
   return best?{...section,points:section.points.map(p=>({x:p.x+best.dx,y:p.y+best.dy}))}:section;
 }
-export function addFloorSection(home,points,type='custom',origin=null){
+export function addFloorSection(home,points,type='custom',origin=null,options={}){
   home=withFloorOrigins(home);
   const sections=getSections(home);
-  const section=snapSection({id:makeId(),type,points},sections);
+  const section=snapSection({id:makeId(),type,points,...(options.open?{open:true}:{})},sections);
   const nextLevel=nextFloorLevel(home);
   return {...home,sections:[...sections,section],...(origin?{floorOrigins:{...home.floorOrigins,[nextLevel]:{x:origin.x,y:origin.y}}}:{})};
 }
@@ -129,6 +132,7 @@ function sectionLayout(home){
         const p=lerpPoint(a,b,ts[j-1]),q=lerpPoint(a,b,ts[j]),m=lerpPoint(p,q,.5),nx=dy/length*1.5,ny=-dx/length*1.5;
         if(Math.hypot(q.x-p.x,q.y-p.y)<1||!inGeometry({x:m.x+nx,y:m.y+ny},geometry)||!inGeometry({x:m.x-nx,y:m.y-ny},geometry))continue;
         const owner=sections.slice(0,si).find(s=>s.points.some((c,k)=>distanceToSegment(m,c,s.points[(k+1)%s.points.length])<.1));
+        if(owner?.open&&current.open)continue;
         const joinKey=[owner?.id||'original-floor',current.id].sort().join('|');
         if(home.removedJoins?.includes(joinKey))continue;
         joins.push({id:`join:${joinKey}:${i}:${j}`,source:'join',joinKey,curved:false,points:[p,q]});
@@ -291,7 +295,7 @@ export function normalizePlan(home) {
     const points=!w.curved&&paths.length===1?paths[0]:w.points;
     return [{...w,points,paths}];
   });
-  const edges=[...walls.flatMap(dividerPolylines),...rings.map(r=>[...r,r[0]])];
+  const edges=[...walls.flatMap(dividerPolylines),...exteriorSegments(home).map(e=>[e.a,e.b])];
   const alignedOpenings=home.openings.filter(o=>edges.some(ps=>ps.some((p,i)=>i>0&&distanceToSegment(o,ps[i-1],p)<14))).map(opening=>{
     if(edges.some(ps=>ps.some((p,i)=>i>0&&distanceToSegment(opening,ps[i-1],p)<.001)))return opening;
     let best=null;
@@ -373,6 +377,7 @@ export function canMove(point, home) {
     }
   }
   return !home.items.some(item=>{
+    if(item.type==='fence'){const ps=fenceWorldPoints(item);return ps.some((p,i)=>i>0&&distanceToSegment(point,ps[i-1],p)<16);}
     if(!['sofa','chair','table','shelf','bed','cabinet','fridge','stove','nightstand'].includes(item.type))return false;
     const [w,h]=furnitureFootprint(item.type),angle=-(item.rotation||0)*Math.PI/180,dx=point.x-item.x,dy=point.y-item.y;
     return Math.abs(dx*Math.cos(angle)-dy*Math.sin(angle))<w*item.scale/2+5&&Math.abs(dx*Math.sin(angle)+dy*Math.cos(angle))<h*item.scale/2+5;
@@ -413,6 +418,7 @@ export function validateHome(home) {
   const point = p => p && finite(p.x) && finite(p.y);
   if (!Array.isArray(home.boundary) || home.boundary.length > 2000 || !home.boundary.every(point)) return false;
   if(home.sections!==undefined&&(!Array.isArray(home.sections)||home.sections.length>50||!home.sections.every(s=>typeof s.id==='string'&&Array.isArray(s.points)&&s.points.length>=3&&s.points.length<=2000&&s.points.every(point))))return false;
+  if(home.sections?.some(s=>s.open!==undefined&&typeof s.open!=='boolean'))return false;
   if(home.removedJoins!==undefined&&(!Array.isArray(home.removedJoins)||home.removedJoins.length>500||!home.removedJoins.every(k=>typeof k==='string'&&k.length<300)))return false;
   if (!Array.isArray(home.openings) || home.openings.length > 200 || !home.openings.every(o => point(o) && ['door', 'window'].includes(o.type))) return false;
   if(home.stairs!==undefined&&(!Array.isArray(home.stairs)||home.stairs.length>100||!home.stairs.every(s=>typeof s.id==='string'&&point(s)&&(s.kind===undefined||['straight','single-winder','double-winder','spiral','half-landing','quarter-landing'].includes(s.kind))&&(s.rotation===undefined||finite(s.rotation))&&(s.scale===undefined||finite(s.scale)&&s.scale>0&&s.scale<=2))))return false;
@@ -425,5 +431,5 @@ export function validateHome(home) {
   if (!home.walls.every(w => typeof w.id === 'string' && Array.isArray(w.points) && w.points.length >= 2 && w.points.length <= 2000 && w.points.every(point))) return false;
   if(home.walls.some(w=>(w.curveMode!==undefined&&w.curveMode!=='three-point')||(w.curveMode==='three-point'&&(!w.curved||w.points.length!==3))||(w.paths!==undefined&&(!Array.isArray(w.paths)||w.paths.length>200||w.paths.some(path=>!Array.isArray(path)||path.length<2||path.length>10000||!path.every(point))))))return false;
   if (!Array.isArray(home.custom) || home.custom.length > 50 || !home.custom.every(c => typeof c.id === 'string' && typeof c.name === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(c.src) && c.src.length < 3000000 && (c.original===undefined||typeof c.original==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(c.original)&&c.original.length<3000000))) return false;
-  return validateDesign(home)&&home.items.every(i => typeof i.id === 'string' && (CATALOG.some(c => c.type === i.type) || home.custom.some(c => c.id === i.type)) && point(i) && finite(i.rotation) && finite(i.scale) && i.scale > 0 && i.scale <= 3);
+  return validateDesign(home)&&home.items.every(i => typeof i.id === 'string' && (CATALOG.some(c => c.type === i.type) || home.custom.some(c => c.id === i.type)) && point(i) && finite(i.rotation) && finite(i.scale) && i.scale > 0 && i.scale <= 3 && (i.type!=='fence'||Array.isArray(i.points)&&i.points.length>=2&&i.points.length<=200&&i.points.every(point)&&fenceLength(i.points)<=MAX_FENCE_LENGTH&&(i.fenceColor===undefined||/^#[0-9a-f]{6}$/i.test(i.fenceColor))));
 }

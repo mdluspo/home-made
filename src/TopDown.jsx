@@ -5,6 +5,8 @@ import {buildRoomWalls,openingOccluders,wallGeometryPath} from './roomWalls.js';
 import {LevelLabels} from './LevelLabels.jsx';
 import {StairObject} from './Stairs.jsx';
 import {gameCursor} from './cursors.js';
+import {Fence} from './Fence.jsx';
+import {fenceBounds} from './fences.js';
 import clipping from 'polygon-clipping';
 import {WOOD_FINISHES,FABRIC_FINISHES,materialColor} from './design.js';
 
@@ -135,7 +137,7 @@ function RoomOpening({opening:o,height,onDoor,mask,leafMask,portalClip}){
 
 export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=true,floorVoids=[],children}){
   const maskId=`room-opening-depth-${useId().replace(/:/g,'')}`;
-  const mesh=useMemo(()=>buildRoomWalls(home),[home.boundary,home.outlines,home.holes,home.walls,home.openings]);
+  const mesh=useMemo(()=>buildRoomWalls(home),[home.boundary,home.outlines,home.holes,home.walls,home.openings,home.sections]);
   // buildRoomWalls already normalizes adjacent windows into one span. Reusing
   // that list here keeps the decorated pane identical to the floor-plan cutout.
   const openings=useMemo(()=>mesh.openings.map(o=>({...o,occlusion:wallGeometryPath(openingOccluders(mesh,o)),leafOcclusion:wallGeometryPath(openingOccluders(mesh,o,{leaf:true})),pairedLeafOcclusions:o.doorSpan>42?[-1,1].map(side=>wallGeometryPath(openingOccluders(mesh,o,{leaf:true,hingeAlong:side*o.doorSpan/2,leafLength:-side*o.doorSpan/2,swing:-side*70}))):[]})),[mesh]);
@@ -182,7 +184,8 @@ export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=
 
 // RPG-style three-quarter overhead art: axes stay square to the room, while
 // height is drawn upward to show fronts as well as tops. No isometric skew.
-export function TopDownFurniture({type,custom,finish}){
+export function TopDownFurniture({type,custom,finish,item}){
+  if(type==='fence')return <Fence item={item}/>;
   const [w,h]=furnitureFootprint(type),x=-w/2,y=-h/2;
   const box=(fill,rx=3)=><rect x={x} y={y} width={w} height={h} rx={rx} fill={fill}/>;
   const face=(fill,top,height,left=x,width=w)=><rect className="sprite-front-face" x={left} y={top} width={width} height={height} rx="1" fill={fill}/>;
@@ -336,6 +339,6 @@ export function TopDownCharacter(props){
 }
 
 export function FurnitureSelection({item,onResize}){
-  const b=furnitureVisualBounds(item.type),x=b.x-3,y=b.y-3,w=b.width+6,h=b.height+6;
+  const b=item.type==='fence'?fenceBounds(item):furnitureVisualBounds(item.type),x=b.x-3,y=b.y-3,w=b.width+6,h=b.height+6;
   return <g stroke="#5d7e48" strokeWidth="2"><rect x={x} y={y} width={w} height={h} stroke="#fffdf1" strokeWidth="5" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke" pointerEvents="none"/><rect x={x} y={y} width={w} height={h} className="selection-box" strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke"/>{[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(([cx,cy],i)=><rect key={i} x={cx-4} y={cy-4} width="8" height="8" fill="#fffdf1" vectorEffect="non-scaling-stroke" className="resize-handle" style={{cursor:gameCursor(i%2===0?'nwse-resize':'nesw-resize')}} onPointerDown={e=>onResize(e,item)}/>)}</g>;
 }

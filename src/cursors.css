@@ -12,8 +12,9 @@
 .app .resize-handle { cursor: var(--cursor-nwse-resize, nwse-resize); }
 .app .plan-vertex, .app .divider-end-hit { cursor: var(--cursor-crosshair, crosshair); }
 /* The active drawing tool owns the cursor even over an existing object. */
-.app .building:is(.tool-rectangle,.tool-ellipse,.tool-polygon,.tool-boundary,.tool-freeform,.tool-wall,.tool-door,.tool-window,[class*="tool-stairs"]) .room-scene,
-.app .building:is(.tool-rectangle,.tool-ellipse,.tool-polygon,.tool-boundary,.tool-freeform,.tool-wall,.tool-door,.tool-window,[class*="tool-stairs"]) .room-scene * { cursor: var(--cursor-crosshair, crosshair); }
+.app .building:is(.tool-rectangle,.tool-balcony,.tool-ellipse,.tool-polygon,.tool-boundary,.tool-freeform,.tool-wall,.tool-door,.tool-window,[class*="tool-stairs"]) .room-scene,
+.app .building:is(.tool-rectangle,.tool-balcony,.tool-ellipse,.tool-polygon,.tool-boundary,.tool-freeform,.tool-wall,.tool-door,.tool-window,[class*="tool-stairs"]) .room-scene *,
+.app .tool-fence .room-scene, .app .tool-fence .room-scene * { cursor: var(--cursor-crosshair, crosshair); }
 .app .building.tool-eraser .room-scene, .app .building.tool-eraser .room-scene * { cursor: var(--cursor-cell, cell); }
 .app .workspace.camera-panning .room-scene,
 .app .workspace.camera-panning .room-scene * { cursor: var(--cursor-grabbing, grabbing) !important; }

@@ -26,6 +26,9 @@ import {cursorStyles,gameCursor} from './cursors.js';
 import {makeStickerCutout,exportStickerImage} from './stickerBackground.js';
 import {createProjectLink} from './projectFiles.js';
 import {requestCutout} from './cutoutRequest.js';
+import {exteriorSegments} from './architecture.js';
+import {Fence} from './Fence.jsx';
+import {makeFence,fenceFitsFloor,fenceLength,MAX_FENCE_LENGTH} from './fences.js';
 import './projects.css';
 import {dividerControls,dividerPolylines} from './dividers.js';
 import './design.css';
@@ -198,10 +201,19 @@ export default function App({workspace,notify,toast,setToast}) {
     if (!editable) return notify('Make an editable copy to add a piece.');
     if(activeHome.boundary.length<3)return notify('Build a space for your things first. Draw your home’s outline in Build mode.');
     if (home.items.length >= 300) return notify('Your home is full of lovely things. Remove a piece to make room.');
+    if(type==='fence'){
+      polygonDraft.current=[];setStroke([]);setPreview(null);setSelected(null);setSelection(emptySelection());setMode('decorate');setPage('home');setTool('fence');setPanelOpen(false);
+      notify('Click each fence corner. Double-click or press Enter to finish. Escape cancels.');return;
+    }
     const spawn=homeSpawn(activeHome);
     const item = { id: makeId(), type, x: point?.x ?? spawn.x, y: point?.y ?? spawn.y, scale: 1, rotation: 0, level:(point&&mode==='build'?floorAtPoint(home,point):floorLayers.active)?.level||activeLevel };
     commit(h => ({ ...h, items: [...h.items, item] }));
     setSelected(item.id);setSelection({...emptySelection(),items:[item.id]}); setMode('decorate'); setPage('home'); setTool('select');
+  };
+  const finishFence=()=>{
+    const points=polygonDraft.current;if(points.length<2)return;
+    const fence=makeFence(points,activeLevel);if(!fence)return;
+    commit(h=>({...h,items:[...h.items,fence]}));polygonDraft.current=[];setStroke([]);setSelected(fence.id);setSelection({...emptySelection(),items:[fence.id]});setTool('select');
   };
   const snapPoint = (p,excludeWallId=null) => {
     const points = [...(home.boundary.length ? home.boundary : DEFAULT_BOUNDARY), ...home.walls.filter(w=>w.id!==excludeWallId).flatMap(w => [w.points[0], w.points.at(-1)])];
@@ -212,8 +224,7 @@ export default function App({workspace,notify,toast,setToast}) {
   };
   const nearestWall = (p,excludeWallId=null) => {
     let best = { point: p, dist: Infinity };
-    const boundary = home.boundary.length ? home.boundary : DEFAULT_BOUNDARY;
-    for (const path of [...floorOutlines(home).map(r=>[...r,r[0]]),...home.walls.filter(w=>w.id!==excludeWallId).flatMap(dividerPolylines)]) {
+    for (const path of [...exteriorSegments(activeHome).map(({a,b})=>[a,b]),...activeHome.walls.filter(w=>w.id!==excludeWallId).flatMap(dividerPolylines)]) {
       for (let i = 1; i < path.length; i++) {
         const a = path[i-1], b = path[i], dx = b.x-a.x, dy = b.y-a.y;
         const t = Math.max(0, Math.min(1, ((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy || 1)));
@@ -242,13 +253,21 @@ export default function App({workspace,notify,toast,setToast}) {
       if (canTravel(position,p, activeHome)) { setPosition(p); latestPoint.current=p;  setSitting(false); }
       return;
     }
+    if(mode==='decorate'&&tool==='fence'&&editable){
+      e.preventDefault();e.stopPropagation();
+      const point={x:Math.round(p.x/10)*10,y:Math.round(p.y/10)*10},draft=polygonDraft.current;
+      if(draft.length&&Math.hypot(point.x-draft.at(-1).x,point.y-draft.at(-1).y)<3)return;
+      if(!fenceFitsFloor(draft.length?[draft.at(-1),point]:[point],activeHome))return notify('Keep each fence segment on this floor.');
+      if(draft.length>=200||fenceLength([...draft,point])>MAX_FENCE_LENGTH)return notify('Finish this fence before starting another.');
+      polygonDraft.current=[...draft,point];setStroke([...polygonDraft.current]);return;
+    }
     if(mode==='build'&&tool==='polygon'&&buildable){
       const point=snapPoint(p),draft=polygonDraft.current;
       if(draft.length>=3&&Math.hypot(point.x-draft[0].x,point.y-draft[0].y)<22){commit(h=>addFloorSection(h,[...draft],'polygon',draftFloor));polygonDraft.current=[];setStroke([]);return;}
       polygonDraft.current=[...draft,point];setStroke([...polygonDraft.current]);return;
     }
-    if (mode === 'build' && ['rectangle', 'ellipse', 'wall', 'freeform', 'boundary'].includes(tool) && buildable) {
-      const point = ['wall','freeform','rectangle','ellipse'].includes(tool) ? snapPoint(p) : p;
+    if (mode === 'build' && ['rectangle', 'ellipse', 'balcony', 'wall', 'freeform', 'boundary'].includes(tool) && buildable) {
+      const point = ['wall','freeform','rectangle','ellipse','balcony'].includes(tool) ? snapPoint(p) : p;
       drawing.current = [point]; setStroke([point]); e.currentTarget.setPointerCapture(e.pointerId); setSelected(null); return;
     }
     if (mode === 'build' && ['door', 'window'].includes(tool) && buildable) {
@@ -282,6 +301,7 @@ export default function App({workspace,notify,toast,setToast}) {
       setCamera({x:d.camera.x+p.x-d.start.x,y:d.camera.y+p.y-d.start.y});return;
     }
     const p = pointFromEvent(e);
+    if(mode==='decorate'&&tool==='fence'&&polygonDraft.current.length){setStroke([...polygonDraft.current,{x:Math.round(p.x/10)*10,y:Math.round(p.y/10)*10}]);return;}
     if(marqueeRef.current){marqueeRef.current={...marqueeRef.current,end:pointFromEvent(e,true)};setMarquee(marqueeRef.current);return;}
     if(mode==='build'&&tool==='polygon'&&polygonDraft.current.length)setStroke([...polygonDraft.current,snapPoint(p)]);
     if (dragging.current) {
@@ -311,7 +331,7 @@ export default function App({workspace,notify,toast,setToast}) {
       } else {d.result={ id: d.id, x: p.x-d.offset.x, y:p.y-d.offset.y };setPreview(d.result);}
     }
     if (drawing.current) {
-      if (['wall','freeform','rectangle','ellipse'].includes(tool)) {
+      if (['wall','freeform','rectangle','ellipse','balcony'].includes(tool)) {
         const a=drawing.current[0],b={...snapPoint(p)};
         if(tool==='wall'||tool==='freeform'){if(Math.abs(a.x-b.x)<10)b.x=a.x;if(Math.abs(a.y-b.y)<10)b.y=a.y;}
         drawing.current = [a,b];
@@ -332,7 +352,7 @@ export default function App({workspace,notify,toast,setToast}) {
       setSelection(next);setSelected(next.items.length===1&&!next.boundary&&!next.walls.length&&!next.sections.length?next.items[0]:null);setSelectedWall(next.sections.length===1?`section:${next.sections[0]}`:next.boundary&&!next.walls.length?'boundary':next.walls.length===1&&!next.boundary?next.walls[0]:null);
       marqueeRef.current=null;setMarquee(null);return;
     }
-    if(tool==='polygon'&&polygonDraft.current.length)return;
+    if((tool==='polygon'||tool==='fence')&&polygonDraft.current.length)return;
     const result=dragging.current?.result;
     if (dragging.current && result) {
       if(result.home)commit(result.home);
@@ -340,10 +360,10 @@ export default function App({workspace,notify,toast,setToast}) {
     }
     if (drawing.current?.length > 1) {
       const points = cleanPoints(drawing.current, tool === 'wall'||tool==='freeform');
-      if(['rectangle','ellipse'].includes(tool)){
+      if(['rectangle','ellipse','balcony'].includes(tool)){
         let boundary=rectangleFromPoints(points[0],points.at(-1));
         if(tool==='ellipse'){const a=boundary[0],b=boundary[2],cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;boundary=Array.from({length:64},(_,i)=>({x:cx+(b.x-a.x)/2*Math.cos(i/64*Math.PI*2),y:cy+(b.y-a.y)/2*Math.sin(i/64*Math.PI*2)}));}
-        if(planArea(boundary)>=1){commit(h=>addFloorSection(h,boundary,tool,draftFloor));}
+        if(planArea(boundary)>=1){commit(h=>addFloorSection(h,boundary,tool==='balcony'?'rectangle':tool,draftFloor,{open:tool==='balcony'}));}
       } else if (tool === 'boundary') {
         if (points.length > 3 && Math.abs(points.reduce((sum,p,i)=>{const n=points[(i+1)%points.length];return sum+p.x*n.y-n.x*p.y;},0)) > 5000) {
           commit(h=>addFloorSection(h,points,'freeform',draftFloor)); notify('A little place, in a shape all your own.');
@@ -545,6 +565,8 @@ export default function App({workspace,notify,toast,setToast}) {
     const keydown=e=>{
       if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||e.target.isContentEditable) return;
       if(modal||editingStickerId||measurementEdit) return;
+      if(mode==='decorate'&&tool==='fence'&&e.key==='Enter'){e.preventDefault();finishFence();return;}
+      if(mode==='decorate'&&tool==='fence'&&e.key==='Backspace'){e.preventDefault();polygonDraft.current=polygonDraft.current.slice(0,-1);setStroke([...polygonDraft.current]);return;}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&editable){e.preventDefault();e.shiftKey?redo():undo();return;}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&mode==='decorate'&&tool==='select'){e.preventDefault();duplicate();return;}
       if((e.key==='Delete'||e.key==='Backspace')&&mode!=='explore'&&page==='home'&&tool==='select'){e.preventDefault();removeSelected();}
@@ -655,6 +677,7 @@ export default function App({workspace,notify,toast,setToast}) {
   const singleFurnitureSelection=mode==='decorate'&&selectedItem&&groupCount===1&&selection.items.includes(selectedItem.id);
   const furnitureBounds=selectedItem?selectionBounds(visibleHome,{...emptySelection(),items:[selectedItem.id]},'decorate'):null;
   const selectedWallData=selectedWall&&!selectedWall.startsWith('section:')?visibleHome.walls.find(w=>w.id===selectedWall):null;
+  const selectedFloorSections=getSections(home).filter(s=>selection.sections?.includes(s.id));
   const changeFloor=level=>{
     setActiveLevel(level);setDraftFloor(null);setFloorOverview(false);setSelection(emptySelection());setSelected(null);setSelectedWall(null);setPreview(null);setStroke([]);setTool('select');setSitting(false);
     dragging.current=null;drawing.current=null;polygonDraft.current=[];
@@ -710,19 +733,19 @@ export default function App({workspace,notify,toast,setToast}) {
       <section className={`workspace ${mode==='build'?'building':''} tool-${tool} ${panning?'camera-panning':''}`} ref={workspaceRef} aria-label="Your home editor">
         {!floorOverview&&mode!=='explore'&&<Toolbox mode={mode} tool={tool} onChoose={chooseTool} canEdit={editable} hasSelection={groupCount>0||!!selectedItem} locked={selectedItem?.locked} onAction={toolAction} outlineEditMode={outlineEditMode} onOutlineEditMode={setOutlineEditMode} onAddBlueprint={addBlueprint} canAddBlueprint={buildable&&floorLayers.floors.length>0&&(home.blueprints||[]).length<50}/>}
 
-        {mode==='build'&&tool!=='select'&&<div className="drawing-hint"><Pencil size={14}/>{({rectangle:'Click and drag to draw your home outline',polygon:'Click each corner. Click the first point to close your outline.',wall:'Click and drag to divide a room',freeform:'Drag a line, then use its three points to bend the divider.',boundary:'Draw a closed outline to reshape your home',door:'Click near a wall to add a door',window:'Click near a wall to add a window',eraser:'Click a wall or opening to remove it'})[tool]}</div>}
-        {!floorOverview&&<svg ref={svgRef} className="room-scene" viewBox="0 0 1080 760" role="img" aria-label={mode==='build'?'Top-down floor plan editor':'Your top-down home'} onContextMenu={e=>{e.preventDefault();if(!cameraDrag.current&&performance.now()>suppressContextUntil.current)onFloorContext(e);}} onPointerDownCapture={onCameraDown} onPointerDown={onSceneDown} onPointerMove={onSceneMove} onPointerUp={onSceneUp} onPointerCancel={()=>{cameraDrag.current=null;setPanning(false);dragging.current=null;setDraggedObjects([]);drawing.current=null;marqueeRef.current=null;setMarquee(null);setPreview(null);setStroke([]);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';}} onDrop={e=>{e.preventDefault();const type=e.dataTransfer.getData('application/home-made');if(type)addItem(type,pointFromEvent(e));}}>
+        {(mode==='build'||mode==='decorate'&&tool==='fence')&&tool!=='select'&&<div className={`drawing-hint ${['fence','balcony'].includes(tool)?'outdoor-drawing-hint':''}`}><Pencil size={14}/>{({rectangle:'Click and drag to draw your home outline',balcony:'Drag to add an open floor area. Add railings with Wooden fence in Furnish.',fence:'Click each corner. Double-click or Enter to finish. Backspace removes a point; Escape cancels.',polygon:'Click each corner. Click the first point to close your outline.',wall:'Click and drag to divide a room',freeform:'Drag a line, then use its three points to bend the divider.',boundary:'Draw a closed outline to reshape your home',door:'Click near a wall to add a door',window:'Click near a wall to add a window',eraser:'Click a wall or opening to remove it'})[tool]}</div>}
+        {!floorOverview&&<svg ref={svgRef} className="room-scene" viewBox="0 0 1080 760" role="img" aria-label={mode==='build'?'Top-down floor plan editor':'Your top-down home'} onContextMenu={e=>{e.preventDefault();if(!cameraDrag.current&&performance.now()>suppressContextUntil.current)onFloorContext(e);}} onPointerDownCapture={e=>{if(mode==='decorate'&&tool==='fence'&&e.button===0)onSceneDown(e);else onCameraDown(e);}} onDoubleClick={e=>{if(mode==='decorate'&&tool==='fence'){e.preventDefault();e.stopPropagation();finishFence();}}} onPointerDown={onSceneDown} onPointerMove={onSceneMove} onPointerUp={onSceneUp} onPointerCancel={()=>{cameraDrag.current=null;setPanning(false);dragging.current=null;setDraggedObjects([]);drawing.current=null;marqueeRef.current=null;setMarquee(null);setPreview(null);setStroke([]);}} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';}} onDrop={e=>{e.preventDefault();const type=e.dataTransfer.getData('application/home-made');if(type)addItem(type,pointFromEvent(e));}}>
           <g ref={groupRef} transform={`translate(${camera.x+540*(1-zoom)} ${camera.y+385*(1-zoom)}) scale(${zoom}) translate(${floorShift.x} ${floorShift.y})`}>
             {mode==='build'?<BuildPlans home={visibleHome} dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} selection={selection} onWallDown={startWallDrag} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid} onOpeningDown={(e,o)=>{if(tool!=='select')return;e.stopPropagation();if(e.shiftKey){toggleSelected('openings',o.id);return;}setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});}}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false} onDoor={o=>{if(mode!=='explore')return;workspace.toggleDoor(o.doorIds||o.id);}}/>}
             {mode==='build'&&<CanvasBlueprints home={visibleHome} selected={selectedBlueprint} interactive={tool==='select'&&buildable} onPointerDown={startBlueprintDrag}/>}
             {mode==='build'&&tool==='select'&&buildable&&!selectedBlueprint&&<FloorEdgeTargets home={visibleHome} onResize={startFloorEdgeResize}/>}
             <g className="decoration-layer">{sceneObjects.map(({kind,object:item})=>kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={onItemDown}/>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${item.rotation||0}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
-                <g transform={`scale(${item.flipped?-1:1} 1)`}><TopDownFurniture type={item.type} finish={item.finish} custom={home.custom.find(c=>c.id===item.type)}/></g>
+                <g transform={`scale(${item.flipped?-1:1} 1)`}><TopDownFurniture item={item} type={item.type} finish={item.finish} custom={home.custom.find(c=>c.id===item.type)}/></g>
                 {tool==='select'&&mode==='decorate'&&selected===item.id&&groupCount<=1&&<FurnitureSelection item={item} onResize={(e,i)=>{if(tool!=='select'||i.locked)return;e.stopPropagation();setDraggedObjects([i.id]);const p=pointFromEvent(e);dragging.current={id:i.id,resize:true,scale:i.scale,center:{x:i.x,y:i.y},distance:Math.max(1,Math.hypot(p.x-i.x,p.y-i.y))};svgRef.current.setPointerCapture(e.pointerId);}}/>}
               </g>)}</g>
             {mode==='explore'&&home.boundary.length>2&&<TopDownCharacter {...position} {...profile} sitting={sitting}/>}
 
-            {!!stroke.length&&<g pointerEvents="none">{['rectangle','ellipse'].includes(tool)&&stroke.length>1?<><path d={tool==='ellipse'?ellipsePath(stroke[0],stroke.at(-1)):'M'+rectangleFromPoints(stroke[0],stroke.at(-1)).map(p=>p.x+','+p.y).join(' L')+' Z'} fill="#f9fbef88" stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4"/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[0]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} live/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[2]} live/></>:<><path d={['wall','freeform','polygon'].includes(tool)?'M'+stroke.map(p=>p.x+','+p.y).join(' L'):smoothPath(stroke,tool==='boundary')} fill={['polygon','boundary'].includes(tool)?'#c1cda329':'none'} stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4" strokeLinecap="round"/>{['wall','freeform'].includes(tool)&&stroke.length>1&&<Dimension a={stroke[0]} b={stroke.at(-1)} live/>}{tool==='polygon'&&stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={i===0?6:3} fill="#f9fbef" stroke="#7c9965" strokeWidth="1.5"/>)}</>}</g>}
+            {!!stroke.length&&<g pointerEvents="none">{tool==='fence'?<g opacity=".65"><Fence item={{points:stroke}}/>{stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r="4" fill="#fffdf1" stroke="#5d7e48"/>)}{stroke.length>1&&<Dimension a={stroke.at(-2)} b={stroke.at(-1)} live/>}</g>:['rectangle','ellipse','balcony'].includes(tool)&&stroke.length>1?<><path d={tool==='ellipse'?ellipsePath(stroke[0],stroke.at(-1)):'M'+rectangleFromPoints(stroke[0],stroke.at(-1)).map(p=>p.x+','+p.y).join(' L')+' Z'} fill="#f9fbef88" stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4"/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[0]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} live/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[2]} live/></>:<><path d={['wall','freeform','polygon'].includes(tool)?'M'+stroke.map(p=>p.x+','+p.y).join(' L'):smoothPath(stroke,tool==='boundary')} fill={['polygon','boundary'].includes(tool)?'#c1cda329':'none'} stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4" strokeLinecap="round"/>{['wall','freeform'].includes(tool)&&stroke.length>1&&<Dimension a={stroke[0]} b={stroke.at(-1)} live/>}{tool==='polygon'&&stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={i===0?6:3} fill="#f9fbef" stroke="#7c9965" strokeWidth="1.5"/>)}</>}</g>}
             {tool==='select'&&groupBounds&&groupCount>0&&!singleFurnitureSelection&&!(mode==='build'&&groupCount===1&&selection.walls.length===1)&&<g className="group-selection"><rect {...groupBounds} rx="3" fill="none" stroke="#fffdf1" strokeWidth="5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents="none"/><rect {...groupBounds} rx="3" fill="none" stroke="#5d7e48" strokeWidth="2.2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents={openingSelectionOnly?'none':'stroke'} onPointerDown={openingSelectionOnly?undefined:e=>startGroupDrag(e)}/>
               {[[groupBounds.x,groupBounds.y],[groupBounds.x+groupBounds.width,groupBounds.y],[groupBounds.x+groupBounds.width,groupBounds.y+groupBounds.height],[groupBounds.x,groupBounds.y+groupBounds.height]].map(([x,y],i)=><g key={i} className={canResizeOutline?'selection-box-resize-handle':undefined} aria-label={canResizeOutline?`Resize outline width and height ${i+1}`:undefined} pointerEvents={canResizeOutline?'all':'none'} style={canResizeOutline?{cursor:gameCursor(i%2===0?'nwse-resize':'nesw-resize')}:undefined} onPointerDown={canResizeOutline?e=>startOutlineBoxResize(e,i):undefined}>
                 {canResizeOutline&&<rect x={x-10/zoom} y={y-10/zoom} width={20/zoom} height={20/zoom} fill="transparent"/>}
@@ -745,6 +768,7 @@ export default function App({workspace,notify,toast,setToast}) {
         {!home.boundary.length&&!stroke.length&&<div className="empty-game-prompt"><div className="empty-plan-mark"><Square size={42} strokeWidth={1}/><Pencil size={24} strokeWidth={1.4}/></div><h1>Your home starts here.</h1><p>Draw your first room. Make the rest your own.</p><span>Drag to draw a rectangle, or choose a custom outline</span></div>}
 <div className="game-canvas-controls"><SketchFrame/><RulerMarks/><IconButton title="Undo (Ctrl+Z)" icon={Undo2} disabled={!history.past.length||!editable} onClick={undo}/><IconButton title="Redo (Ctrl+Shift+Z)" icon={Redo2} disabled={!history.future.length||!editable} onClick={redo}/><span className="control-divider"/><IconButton title="Show placement grid" icon={Grid2X2} active={home.grid} disabled={!buildable} onClick={()=>commit(h=>({...h,grid:!h.grid}))}/><span className="control-divider"/><IconButton title="Zoom out" icon={Minus} disabled={zoom<=.2} onClick={()=>adjustZoom(-1)}/><button className="zoom-value" title="Reset view" onClick={()=>{setZoom(1);setCamera({x:0,y:0});}}>{Math.round(zoom*100)}%</button><IconButton title="Zoom in" icon={Plus} disabled={zoom>=3} onClick={()=>adjustZoom(1)}/><span className="control-divider"/><IconButton title="Full screen" icon={Expand} onClick={()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>notify('Full screen is unavailable in this browser.'));}}/></div>
         {mode==='build'&&<div className="plan-scale"><span/><small>1 m</small><span>TOP VIEW / LEVEL {activeLevel}</span></div>}
+        {mode==='build'&&tool==='select'&&selectedFloorSections.length>0&&<div className="wall-inspector floor-area-inspector" role="region" aria-label="Floor area settings"><strong>Floor area</strong><label><input type="checkbox" checked={selectedFloorSections.every(s=>s.open)} onChange={e=>{const open=e.target.checked;commit(h=>({...h,sections:h.sections.map(s=>selectedFloorSections.some(t=>t.id===s.id)?{...s,open}:s)}));}}/>Open area (no outside walls)</label><small>Keep the floor. Add wooden fences in Furnish.</small></div>}
         {mode==='build'&&selectedWallData&&tool==='select'&&<div className="wall-inspector" role="region" aria-label="Wall settings"><strong>Wall settings</strong><label>Width <input type="range" min="3" max="20" step="1" value={selectedWallData.thickness||7} onChange={e=>commit(h=>setWallThickness(h,selectedWallData.id,e.target.value))}/><span>{selectedWallData.thickness||7}</span></label><button onClick={()=>commit(h=>setWallThickness(h,selectedWallData.id,7))}>Reset default</button></div>}
         {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag a floor edge or box corner to resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
       </section>

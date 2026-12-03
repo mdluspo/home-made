@@ -8,6 +8,8 @@ import {StairObject} from './Stairs.jsx';
 import {orderedObjects} from './layers.js';
 import { combineDoorPairs, combineNearbyWindows, roomOpenings, roomWallEdges } from './roomWalls.js';
 import {dividerControls,dividerPath,dividerPolylines,withDividerPoints} from './dividers.js';
+import {exteriorSegments} from './architecture.js';
+import {Fence} from './Fence.jsx';
 
 const linePath = points => points.length ? 'M' + points.map(p => `${p.x},${p.y}`).join(' L') : '';
 
@@ -56,6 +58,7 @@ export function findRooms(home) {
 }
 
 export function PlanFurniture({item:i,home,onPointerDown}){
+  if(i.type==='fence')return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rotation||0}) scale(${i.scale||1})`} onPointerDown={e=>onPointerDown?.(e,i)}><g transform={`scale(${i.flipped?-1:1} 1)`}><Fence item={i} plan/></g></g>;
   const meta=CATALOG.find(c=>c.type===i.type)||home.custom?.find(c=>c.id===i.type),w=(meta?.w||100)*i.scale*.5,h=(meta?.h||100)*i.scale*.35;
   return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rotation||0})`} onPointerDown={e=>onPointerDown?.(e,i)}>
     <rect x={-w/2} y={-h/2} width={w} height={h} rx="5" fill="transparent" stroke="#86a66f" strokeWidth="1.6" strokeDasharray="4 3"/>
@@ -92,6 +95,7 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
   const renderedOpenings=useMemo(()=>combineDoorPairs(combineNearbyWindows(alignedOpenings)),[alignedOpenings]);
   const rings=[...floorOutlines(home),...(home.holes||[])];
   const outline=rings.map(r=>linePath(r)+' Z').join(' ');
+  const exterior=exteriorSegments(home).map(e=>linePath([e.a,e.b])).join(' ');
   const sections=getSections(home);
   const ellipse=sections.length===1&&sections[0].type==='ellipse';
   const dimensionRings=ellipse?[outlineCorners(boundary)]:rings;
@@ -101,14 +105,15 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
     {showGrid&&<rect x="-4000" y="-4000" width="9000" height="9000" fill="url(#plan-major-grid)" pointerEvents="none"/>}
     {!!boundary.length&&<>
       <path data-testid="plan-floor" d={outline} fill="#fbfaf2" fillRule="evenodd" stroke="none"/>
+      {sections.filter(s=>s.open).map(s=><path key={`open-${s.id}`} className="open-area-fill" d={linePath(s.points)+' Z'} fill="#e0e8ce" fillOpacity=".55" stroke="#95a880" strokeWidth="1" strokeDasharray="5 5" pointerEvents="none"/>)}
       {showGrid&&<path d={outline} fill="url(#plan-minor-grid)" pointerEvents="none"/>}
       <g className="joined-wall-network" fill="none" strokeLinejoin="round" strokeLinecap="round" pointerEvents="none">
         <g className="wall-outlines" stroke="#7e8b70">
-          <path data-testid="joined-plan-walls" className="exterior-wall-outline" d={outline} strokeWidth="12"/>
+          <path data-testid="joined-plan-walls" className="exterior-wall-outline" d={exterior} strokeWidth="12"/>
           {walls.map(w=><path key={w.id} className="divider-wall-outline" d={dividerPath(w)} strokeWidth={Math.max(3,Number(w.thickness)||7)}/>)}
         </g>
         <g className="wall-centers" stroke="#fffef5">
-          <path className="exterior-wall-center" d={outline} strokeWidth="4"/>
+          <path className="exterior-wall-center" d={exterior} strokeWidth="4"/>
           {walls.map(w=><path key={w.id} className="divider-wall-center" d={dividerPath(w)} strokeWidth={Math.max(1,Math.max(3,Number(w.thickness)||7)-4.5)}/>)}
         </g>
       </g>

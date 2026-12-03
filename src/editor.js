@@ -3,6 +3,7 @@ import {stairBounds} from './stairs.js';
 import {objectFloorLevel} from './floors.js';
 import {reorderObjects} from './layers.js';
 import {dividerControls,dividerPolylines,withDividerPoints} from './dividers.js';
+import {fenceBounds,fenceWorldPoints} from './fences.js';
 
 export const emptySelection=()=>({boundary:false,sections:[],walls:[],items:[],openings:[],stairs:[]});
 export const selectionCount=s=>Number(s.boundary)+(s.sections?.length||0)+s.walls.length+s.items.length+s.openings.length+(s.stairs?.length||0);
@@ -41,7 +42,7 @@ export function selectInBox(home,rect,mode='build'){
     s.walls=home.walls.filter(w=>dividerPolylines(w).some(path=>path.some((p,i)=>i>0&&segmentMeetsBox(path[i-1],p,rect)))).map(w=>w.id);
     s.openings=home.openings.filter(o=>contains(rect,o)).map(o=>o.id);
   }
-  s.items=home.items.filter(i=>!i.locked&&contains(rect,i)).map(i=>i.id);
+  s.items=home.items.filter(i=>!i.locked&&(i.type==='fence'?fenceWorldPoints(i).some((p,n,ps)=>contains(rect,p)||n>0&&segmentMeetsBox(ps[n-1],p,rect)):contains(rect,i))).map(i=>i.id);
   s.stairs=(home.stairs||[]).filter(i=>contains(rect,i)).map(i=>i.id);
   return s;
 }
@@ -58,7 +59,7 @@ export function selectionBounds(home,s,mode='build'){
   }
   for(const i of home.items)if(s.items.includes(i.id)){
     const meta=CATALOG.find(c=>c.type===i.type)||home.custom?.find(c=>c.id===i.type),w=(meta?.w||100)*.5,h=(meta?.h||100)*.35;
-    const b=mode==='build'?{x:-w/2,y:-h/2,width:w,height:h}:furnitureVisualBounds(i.type),angle=(i.rotation||0)*Math.PI/180;
+    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?{x:-w/2,y:-h/2,width:w,height:h}:furnitureVisualBounds(i.type),angle=(i.rotation||0)*Math.PI/180;
     for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]])points.push({x:i.x+(x*Math.cos(angle)-y*Math.sin(angle))*i.scale,y:i.y+(x*Math.sin(angle)+y*Math.cos(angle))*i.scale});
   }
   if(!points.length)return null;

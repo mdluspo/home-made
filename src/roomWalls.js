@@ -1,6 +1,7 @@
 import clipping from 'polygon-clipping';
 import {distanceToSegment,floorOutlines} from './model.js';
 import {dividerPolylines} from './dividers.js';
+import {enclosedSpans} from './architecture.js';
 
 export const WALL_HEIGHT=70,CUTAWAY_HEIGHT=0;
 const EPS=.00001;
@@ -41,7 +42,8 @@ function contourHeights(points){
     if(heights[i]!==WALL_HEIGHT||heights[(i+n-1)%n]!==CUTAWAY_HEIGHT)continue;
     const run=[];let j=i,length=0;
     while(run.length<n&&heights[j]===WALL_HEIGHT){run.push(j);length+=Math.hypot(points[(j+1)%n].x-points[j].x,points[(j+1)%n].y-points[j].y);j=(j+1)%n;}
-    if(length<36&&heights[j]===CUTAWAY_HEIGHT)for(const k of run)heights[k]=CUTAWAY_HEIGHT;
+    const frontReturn=run.every(k=>Math.abs(points[(k+1)%n].x-points[k].x)<.001);
+    if((length<36||frontReturn)&&heights[j]===CUTAWAY_HEIGHT)for(const k of run)heights[k]=CUTAWAY_HEIGHT;
   }
   return heights;
 }
@@ -196,7 +198,10 @@ export function roomWallEdges(home){
     points.forEach((a,i)=>{
       const next=(i+1)%points.length,b=points[next],na=offsets[i],nb=offsets[next];
       const footprint=[{x:a.x+na.x,y:a.y+na.y},{x:b.x+nb.x,y:b.y+nb.y},{x:b.x-nb.x,y:b.y-nb.y},{x:a.x-na.x,y:a.y-na.y}];
-      edges.push({a,b,planA:plan[i],planB:plan[next],footprint,height:heights[i],exterior:true,thickness:12});
+      const at=(p,q,t)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});
+      for(const [start,end] of enclosedSpans(plan[i],plan[next],home.sections)){
+        edges.push({a:at(a,b,start),b:at(a,b,end),planA:at(plan[i],plan[next],start),planB:at(plan[i],plan[next],end),footprint:[at(footprint[0],footprint[1],start),at(footprint[0],footprint[1],end),at(footprint[3],footprint[2],end),at(footprint[3],footprint[2],start)],height:heights[i],exterior:true,thickness:12});
+      }
     });
   });
   const alignedPoint=p=>{
