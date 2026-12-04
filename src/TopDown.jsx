@@ -1,7 +1,7 @@
 import React,{useId,useMemo} from 'react';
 import {Character} from './Art.jsx';
 import { floorOutlines, furnitureFootprint, furnitureVisualBounds } from './model.js';
-import {buildRoomWalls,openingOccluders,openDoorWallGeometry,wallBackgroundGeometry,wallGeometryPath} from './roomWalls.js';
+import {buildRoomWalls,dividerWallGroups,frontExteriorWallGeometry,interiorWallGeometry,openingOccluders,wallBackgroundGeometry,wallGeometryPath} from './roomWalls.js';
 import {LevelLabels} from './LevelLabels.jsx';
 import {StairObject} from './Stairs.jsx';
 import {gameCursor} from './cursors.js';
@@ -160,14 +160,16 @@ function DoorControl({opening:o,onDoor,onPointerDown}){
 export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabels=true,showStairs=true,showArchitecture=true,architectureOnly=false,wallLayer='all',floorVoids=[],children}){
   const maskId=`room-opening-depth-${useId().replace(/:/g,'')}`;
   const mesh=useMemo(()=>buildRoomWalls(home),[home.boundary,home.outlines,home.holes,home.walls,home.openings,home.sections]);
-  const backWalls=useMemo(()=>wallLayer==='all'?'':wallGeometryPath(wallBackgroundGeometry(mesh)),[mesh,wallLayer]);
-  const fadedWalls=useMemo(()=>wallGeometryPath(openDoorWallGeometry(home,mesh)),[mesh]);
+  const wallRegion=useMemo(()=>wallLayer==='all'?'':wallGeometryPath(wallLayer==='interior'?interiorWallGeometry(mesh):wallLayer==='outer-front'?frontExteriorWallGeometry(mesh):wallBackgroundGeometry(mesh)),[mesh,wallLayer]);
+  const dividerGroups=useMemo(()=>dividerWallGroups(mesh),[mesh]);
   // buildRoomWalls already normalizes adjacent windows into one span. Reusing
   // that list here keeps the decorated pane identical to the floor-plan cutout.
   const openings=useMemo(()=>showArchitecture?mesh.openings.map(o=>({...o,occlusion:wallGeometryPath(openingOccluders(mesh,o)),leafOcclusion:wallGeometryPath(openingOccluders(mesh,o,{leaf:true})),pairedLeafOcclusions:o.doorSpan>42?[-1,1].map(side=>wallGeometryPath(openingOccluders(mesh,o,{leaf:true,hingeAlong:side*o.doorSpan/2,leafLength:-side*o.doorSpan/2,swing:-side*70}))):[]})):[],[mesh,showArchitecture]);
   if(!home.boundary.length)return null;
   const outline=floorVoids.length?wallGeometryPath(clipping.difference(floorOutlines(home).map(r=>[r.map(p=>[p.x,p.y])]),...[...(home.holes||[]),...floorVoids].map(r=>[r.map(p=>[p.x,p.y])]))):[...floorOutlines(home),...(home.holes||[])].map(r=>pathOf(r)+' Z').join(' ');
   const floor={oak:'#d8b98c',birch:'#e9d5ae',tile:'#bdc9ad',rose:'#c3a092'}[home.floor];
+  const vertices=mesh.silhouette.flat(2),left=Math.min(...vertices.map(p=>p[0]))-100,top=Math.min(...vertices.map(p=>p[1]))-100;
+  const maskBounds=vertices.length?{x:left,y:top,width:Math.max(...vertices.map(p=>p[0]))-left+100,height:Math.max(...vertices.map(p=>p[1]))-top+100}:{x:0,y:0,width:1,height:1};
   const wallShapes=<g className="topdown-walls" pointerEvents="none">
     <g className="wall-faces" fill={home.wallColor} stroke="none">
       <path className="wall-face" d={wallGeometryPath(mesh.faces)} fillRule="evenodd"/>
@@ -179,10 +181,13 @@ export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabel
     </g>
     <path className="wall-silhouette" d={wallGeometryPath(mesh.silhouette)} fill="none" stroke="#748164" strokeWidth="1.6"/>
   </g>;
-  return <g className={architectureOnly?'topdown-wall-overlay':'topdown-room'} pointerEvents={architectureOnly?'none':undefined} strokeLinecap="round" strokeLinejoin="round">
+  return <g className={architectureOnly?wallLayer==='interior'?'topdown-interior-walls':'topdown-wall-overlay':'topdown-room'} pointerEvents={architectureOnly?'none':undefined} strokeLinecap="round" strokeLinejoin="round">
     <defs>
-      {showArchitecture&&!!fadedWalls&&[false,true].map(faded=><clipPath key={String(faded)} id={`${maskId}-${faded?'faded':'solid'}-walls`} clipPathUnits="userSpaceOnUse"><path className={faded?'faded-wall-region':'solid-wall-region'} d={`${faded?'':'M-1000000-1000000H1000000V1000000H-1000000Z '}${fadedWalls}`} clipRule="evenodd"/></clipPath>)}
-      {showArchitecture&&wallLayer!=='all'&&<clipPath id={`${maskId}-wall-layer`} clipPathUnits="userSpaceOnUse"><path className="wall-layer-region" d={`${wallLayer==='front'?'M-1000000-1000000H1000000V1000000H-1000000Z ':''}${backWalls}`} clipRule="evenodd"/></clipPath>}
+      {showArchitecture&&dividerGroups.length>0&&<mask id={`${maskId}-wall-opacity`} maskUnits="userSpaceOnUse" {...maskBounds} style={{maskType:'luminance'}}>
+        <rect {...maskBounds} fill="white"/>
+        {dividerGroups.map(group=><path key={group.key} className="divider-fade-mask" data-divider-group={group.key} data-open={group.open} d={wallGeometryPath(group.geometry)} fill="black" stroke="none" style={{opacity:group.open ? .78 : 0}}/>)}
+      </mask>}
+      {showArchitecture&&wallLayer!=='all'&&<clipPath id={`${maskId}-wall-layer`} clipPathUnits="userSpaceOnUse"><path className="wall-layer-region" d={`${wallLayer==='front'?'M-1000000-1000000H1000000V1000000H-1000000Z ':''}${wallRegion}`} clipRule="evenodd"/></clipPath>}
       <linearGradient id={`${maskId}-wall-wash`} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff9e4" stopOpacity=".3"/><stop offset=".35" stopColor="#fff9e4" stopOpacity="0"/><stop offset="1" stopColor="#526347" stopOpacity=".13"/></linearGradient>
       <filter id={`${maskId}-wall-contact`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter>
       <clipPath id={`${maskId}-floor-shadow`}><path d={outline} clipRule="evenodd"/></clipPath>
@@ -205,9 +210,12 @@ export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabel
     {showStairs&&(home.stairs||[]).map(s=><StairObject key={s.id} stair={s} decorated onPointerDown={onStairDown}/>)}
     </>}
     {showArchitecture&&<g className="wall-architecture" data-wall-layer={wallLayer} clipPath={wallLayer==='all'?undefined:`url(#${maskId}-wall-layer)`} pointerEvents="none">
-      {fadedWalls?<><g className="solid-room-walls" clipPath={`url(#${maskId}-solid-walls)`}>{wallShapes}</g><g className="open-room-walls" opacity=".22" clipPath={`url(#${maskId}-faded-walls)`}>{wallShapes}</g></>:wallShapes}
-      {[...openings].sort((a,b)=>a.y-b.y).map(o=>{const id=`${maskId}-${openings.indexOf(o)}`;return <g key={o.id} className="depth-sorted-opening" data-plan-depth={o.y}><RoomOpening opening={o} height={o.height} mask={`url(#${id})`} leafMask={`url(#${id}-leaf)`} portalClip={`url(#${id}-portal)`}/></g>;})}
+      {dividerGroups.length?<g className="room-wall-opacity" mask={`url(#${maskId}-wall-opacity)`}>{wallShapes}</g>:wallShapes}
     </g>}
+    {showArchitecture&&<g className="opening-architecture" pointerEvents="none">{openings.filter(o=>{
+      const edge=mesh.projectedEdges[o.wallIndex],back=edge?.exterior&&edge.b.x-edge.a.x>1e-5;
+      return wallLayer==='all'||wallLayer==='back'&&back||wallLayer==='front'&&!back||wallLayer==='interior'&&!edge?.exterior||wallLayer==='outer-front'&&edge?.exterior&&!back;
+    }).sort((a,b)=>a.y-b.y).map(o=>{const id=`${maskId}-${openings.indexOf(o)}`;return <g key={o.id} className="depth-sorted-opening" data-plan-depth={o.y}><RoomOpening opening={o} height={o.height} mask={`url(#${id})`} leafMask={`url(#${id}-leaf)`} portalClip={`url(#${id}-portal)`}/></g>;})}</g>}
     {showArchitecture&&onDoor&&openings.filter(o=>o.type==='door').map(o=><DoorControl key={o.id} opening={o} onDoor={onDoor} onPointerDown={onDoorPointerDown}/>)}
     {!architectureOnly&&showLabels&&<LevelLabels home={home} raised/>}
   </g>;
@@ -217,7 +225,11 @@ export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabel
 // back-wall pass lives below them, so wall art stays visible and selectable.
 // Both passes reuse the exact same faces, caps, cutouts and openings.
 export function TopDownWallOverlay({home,onDoor,onDoorPointerDown}){
-  return <TopDownRoom home={home} onDoor={onDoor} onDoorPointerDown={onDoorPointerDown} architectureOnly wallLayer="front" showLabels={false} showStairs={false}/>;
+  return <TopDownRoom home={home} onDoor={onDoor} onDoorPointerDown={onDoorPointerDown} architectureOnly wallLayer="outer-front" showLabels={false} showStairs={false}/>;
+}
+
+export function TopDownInteriorWalls({home}){
+  return <TopDownRoom home={home} architectureOnly wallLayer="interior" showLabels={false} showStairs={false}/>;
 }
 
 // RPG-style three-quarter overhead art: axes stay square to the room, while

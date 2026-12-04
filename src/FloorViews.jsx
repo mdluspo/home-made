@@ -3,7 +3,7 @@ import {ArrowDown,ArrowUp,ChevronUp,ChevronDown,Grid2X2,Layers,Plus,Trash2,Rotat
 import {SketchFrame} from './SketchFrame.jsx';
 import {floorDescriptors,floorHome,previousFloorBlueprint,stackLayers} from './floors.js';
 import {FloorPlan,PlanFurniture} from './FloorPlan.jsx';
-import {TopDownFurniture,TopDownRoom,TopDownWallOverlay} from './TopDown.jsx';
+import {TopDownFurniture,TopDownInteriorWalls,TopDownRoom,TopDownWallOverlay} from './TopDown.jsx';
 import {stairPolygons,STAIR_TYPES} from './stairs.js';
 import {StairArrival,StairObject} from './Stairs.jsx';
 import {orderedObjects} from './layers.js';
@@ -57,7 +57,7 @@ export function FloorStack({home,level,onDoor,onDoorPointerDown,onStairDown,exte
   const below=adjacent&&adjacent.level<active.level;
   const arrivals=below?(neighbor.stairs||[]).filter(s=>!s.toLevel||s.toLevel===active.level||!floors.some(f=>f.level===s.toLevel&&f.level>adjacent.level)):[];
   const voids=arrivals.flatMap(s=>stairVoid(s,adjacentOffset));
-  const objects=(data,interactive=false)=>orderedObjects(data).map(({kind,object:o})=>kind==='stair'?<StairObject key={o.id} stair={o} decorated onPointerDown={interactive?onStairDown:undefined}/>:<g key={o.id} transform={`translate(${o.x} ${o.y}) rotate(${furnitureAngle(o)}) scale(${o.scale||1})`} opacity={o.opacity??1}><g transform={`scale(${o.flipped?-1:1} 1)`}><TopDownFurniture item={o} type={o.type} finish={o.finish} custom={home.custom.find(c=>c.id===o.type)}/></g></g>);
+  const objects=(data,interactive=false)=>orderedObjects(data,{includeWalls:true}).map(({kind,object:o})=>kind==='walls'?<TopDownInteriorWalls key={o.id} home={data}/>:kind==='stair'?<StairObject key={o.id} stair={o} decorated onPointerDown={interactive?onStairDown:undefined}/>:<g key={o.id} transform={`translate(${o.x} ${o.y}) rotate(${furnitureAngle(o)}) scale(${o.scale||1})`} opacity={o.opacity??1}><g transform={`scale(${o.flipped?-1:1} 1)`}><TopDownFurniture item={o} type={o.type} finish={o.finish} custom={home.custom.find(c=>c.id===o.type)}/></g></g>);
   return <g className="stacked-floors" data-active-level={active.level}>
     {below&&<g className="adjacent-floor adjacent-below" data-level={adjacent.level} opacity=".45" pointerEvents="none" transform={`translate(${adjacentOffset.x} ${adjacentOffset.y})`} filter={`url(#${fogId})`}>
       <defs><filter id={fogId} x="-10%" y="-20%" width="120%" height="140%"><feColorMatrix type="matrix" values=".6 .15 .05 0 .08 .1 .65 .08 0 .1 .1 .2 .45 0 .06 0 0 0 1 0"/><feGaussianBlur stdDeviation=".8"/></filter></defs>

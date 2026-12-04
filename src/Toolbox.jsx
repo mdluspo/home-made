@@ -83,7 +83,7 @@ export function Toolbox({mode,tool,onChoose,canEdit,hasSelection,hasRotationTool
         <button className="icon-button" aria-label="Bring forward" disabled={!hasSelection||!canEdit} onClick={()=>onAction('forward')}><ArrowUp size={19}/></button>
         <button className="tool-group-arrow" aria-label="Layer options" aria-haspopup="menu" aria-expanded={open==='layers'} onClick={()=>setOpen(open==='layers'?null:'layers')}><ChevronRight size={12}/></button>
         <ToolLabel>Layers</ToolLabel>
-        {open==='layers'&&<div className="tool-flyout" role="menu" aria-label="Layers"><span className="tool-flyout-heading">Layers</span>{[{id:'forward',name:'Bring forward',Icon:ArrowUp},{id:'backward',name:'Send backward',Icon:ArrowDown}].map(({id,name,Icon})=><button key={id} role="menuitem" disabled={!hasSelection||!canEdit} onClick={()=>{onAction(id);setOpen(null);}}><Icon size={19}/><span><strong>{name}</strong></span></button>)}</div>}
+        {open==='layers'&&<div className="tool-flyout" role="menu" aria-label="Layers"><span className="tool-flyout-heading">Layers</span>{[{id:'forward',name:'Bring forward',Icon:ArrowUp},{id:'backward',name:'Send backward',Icon:ArrowDown},{id:'above-walls',name:'Above interior walls',Icon:ArrowUp},{id:'below-walls',name:'Below interior walls',Icon:ArrowDown}].map(({id,name,Icon})=><button key={id} role="menuitem" disabled={!hasSelection||!canEdit} onClick={()=>{onAction(id);setOpen(null);}}><Icon size={19}/><span><strong>{name}</strong></span></button>)}</div>}
       </div>
     </>}
   </div>;

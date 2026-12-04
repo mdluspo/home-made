@@ -1,5 +1,3 @@
-import {designRooms,inRoom} from './design.js';
-
 // Paired leaves share a state, even if an older project saved a mixed pair.
 export function toggleDoors(home,id){
   const ids=new Set(Array.isArray(id)?id:[id]);
@@ -9,32 +7,35 @@ export function toggleDoors(home,id){
   return {...home,openings:home.openings.map(o=>o.type==='door'&&ids.has(o.id)?{...o,open}:o)};
 }
 
-// Door leaves swing toward the positive normal of their plan direction. Pick
-// that room, not every space sharing the door's wall or a whole divider ID.
-export function openDoorRoomEdges(home,mesh){
-  const doors=mesh.openings.filter(o=>o.type==='door'&&o.open);
-  if(!doors.length||!home.walls.length)return [];
-  const rooms=designRooms({...home,walls:mesh.edges.filter(e=>!e.exterior).map(e=>({points:[e.a,e.b],thickness:e.thickness}))});
-  const entered=new Set();
-  for(const door of doors){
-    const edge=mesh.edges[door.wallIndex],rendered=mesh.projectedEdges[door.wallIndex];
-    if(!edge||!rendered)continue;
-    const rx=rendered.b.x-rendered.a.x,ry=rendered.b.y-rendered.a.y;
-    const t=Math.max(0,Math.min(1,((door.x-rendered.a.x)*rx+(door.y-rendered.a.y)*ry)/(rx*rx+ry*ry)));
-    const dx=edge.b.x-edge.a.x,dy=edge.b.y-edge.a.y,length=Math.hypot(dx,dy);
-    const angle=(door.angle||0)*Math.PI/180,side=rx*Math.cos(angle)+ry*Math.sin(angle)>=0?1:-1;
-    const offset=edge.thickness/2+5,center={x:edge.a.x+t*dx,y:edge.a.y+t*dy};
-    const sample=sign=>({x:center.x-dy/length*offset*side*sign,y:center.y+dx/length*offset*side*sign});
-    const room=rooms.find(r=>inRoom(r,sample(1)))||rooms.find(r=>inRoom(r,sample(-1)));
-    if(room)entered.add(room);
-  }
-  if(!entered.size)return [];
-  return mesh.projectedEdges.filter((edge,index)=>{
-    if(edge.exterior)return false;
-    const source=mesh.edges[index],dx=source.b.x-source.a.x,dy=source.b.y-source.a.y,length=Math.hypot(dx,dy),offset=source.thickness/2+2;
-    return [.2,.5,.8].some(t=>[-1,1].some(side=>{
-      const point={x:source.a.x+t*dx-dy/length*offset*side,y:source.a.y+t*dy+dx/length*offset*side};
-      return [...entered].some(room=>inRoom(room,point));
-    }));
+// Only physical interior connections propagate a door's fade. Never walk via
+// an exterior edge: otherwise every divider touching the floor perimeter joins
+// one enormous group, including unrelated walls across an open living space.
+export function connectedDividerGroups(mesh){
+  const parent=mesh.edges.map((_,i)=>i),nodes=new Map(),tolerance=.5;
+  const root=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+  mesh.edges.forEach((edge,index)=>{
+    if(edge.exterior)return;
+    for(const point of [edge.a,edge.b]){
+      const x=Math.floor(point.x/tolerance),y=Math.floor(point.y/tolerance);
+      for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const other of nodes.get(`${x+dx}:${y+dy}`)||[]){
+        if(Math.hypot(point.x-other.point.x,point.y-other.point.y)<=tolerance)parent[root(index)]=root(other.index);
+      }
+      const key=`${x}:${y}`;if(!nodes.has(key))nodes.set(key,[]);nodes.get(key).push({point,index});
+    }
   });
+  const groups=new Map();
+  mesh.edges.forEach((edge,index)=>{
+    if(edge.exterior)return;
+    const key=root(index);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(index);
+  });
+  return [...groups.values()].map(indices=>{
+    const selected=new Set(indices),edges=indices.map(i=>mesh.projectedEdges[i]);
+    const points=indices.flatMap(i=>[mesh.edges[i].a,mesh.edges[i].b]);
+    const key=[...new Set(edges.map(e=>e.wallId))].sort().join('|')+`:${Math.min(...points.map(p=>p.x))}:${Math.min(...points.map(p=>p.y))}`;
+    return {key,indices,edges,open:mesh.openings.some(o=>o.type==='door'&&o.open&&selected.has(o.wallIndex))};
+  });
+}
+
+export function openDoorDividerEdges(mesh){
+  return connectedDividerGroups(mesh).filter(group=>group.open).flatMap(group=>group.edges);
 }

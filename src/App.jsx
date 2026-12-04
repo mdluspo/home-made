@@ -6,7 +6,7 @@ import { Dimension, FloorPlan, FloorEdgeTargets, PlanFurniture } from './FloorPl
 import { Toolbox } from './Toolbox.jsx';
 import { GameIcon } from './GameIcons.jsx';
 import { SketchFrame, RulerMarks } from './SketchFrame.jsx';
-import { FurnitureSelection, TopDownCharacter, TopDownFurniture, TopDownPreview, TopDownRoom, TopDownWallOverlay } from './TopDown.jsx';
+import { FurnitureSelection, TopDownCharacter, TopDownFurniture, TopDownInteriorWalls, TopDownPreview, TopDownRoom, TopDownWallOverlay } from './TopDown.jsx';
 import { FurnitureToolbar } from './FurnitureToolbar.jsx';
 import {DimensionEditor} from './DimensionEditor.jsx';
 import {FurnitureCard,StickerDialog} from './StickerDialog.jsx';
@@ -748,7 +748,7 @@ export default function App({workspace,notify,toast,setToast}) {
   };
   const moveLayer=direction=>{
     if(!selectedItem)return;
-    commit(h=>reorderObjects(h,[selectedItem.id],direction>0?'forward':'backward',orderedObjects(activeHome).map(e=>e.object.id)));
+    commit(h=>reorderObjects(h,[selectedItem.id],direction>0?'forward':'backward',orderedObjects(activeHome).map(e=>e.object.id),{includeWalls:!!activeHome.walls.length}));
   };
   const exportHome=()=>{
     const blob=new Blob([JSON.stringify({name:home.name,exportedAt:new Date().toISOString(),home},null,2)],{type:'application/json'});
@@ -760,7 +760,7 @@ export default function App({workspace,notify,toast,setToast}) {
   const nearTravel=mode==='explore'&&stairTravel(home,activeLevel,position);
   const sceneHome=mode==='build'?visibleHome:activeHome;
   const sceneItems=sceneHome.items.map(i=>preview?.id===i.id?{...i,...preview}:i);
-  const sceneObjects=orderedObjects({...sceneHome,items:sceneItems},{useLayers:mode!=='build'}).sort((a,b)=>Number(draggedObjects.includes(a.object.id))-Number(draggedObjects.includes(b.object.id)));
+  const sceneObjects=orderedObjects({...sceneHome,items:sceneItems},{useLayers:mode!=='build',includeWalls:mode==='decorate'}).sort((a,b)=>Number(draggedObjects.includes(a.object.id))-Number(draggedObjects.includes(b.object.id)));
   const selectedStair=(visibleHome.stairs||[]).find(s=>selection.stairs?.length===1&&selection.stairs[0]===s.id);
   const blueprint=(visibleHome.blueprints||[]).find(b=>b.id===selectedBlueprint);
   const groupCount=selectionCount(selection);
@@ -800,10 +800,16 @@ export default function App({workspace,notify,toast,setToast}) {
     if(!editable)return;
     if(action==='delete'){removeSelected();return;}
     const ids=selection.items.length?selection.items:selected?[selected]:[];
+    if(action==='above-walls'||action==='below-walls'){
+      if(mode!=='decorate')return;
+      const chosen=new Set([...ids,...(buildable?selection.stairs||[]:[])]),aboveInteriorWalls=action==='above-walls';
+      const change=object=>chosen.has(object.id)&&!object.locked?{...object,aboveInteriorWalls}:object;
+      commit(h=>({...h,items:h.items.map(change),stairs:(h.stairs||[]).map(change)}));return;
+    }
     if(action==='forward'||action==='backward'){
       if(mode!=='decorate')return;
       const stairs=buildable?(selection.stairs||[]):[];
-      commit(h=>reorderObjects(h,[...ids,...stairs],action,orderedObjects(activeHome).map(e=>e.object.id)));return;
+      commit(h=>reorderObjects(h,[...ids,...stairs],action,orderedObjects(activeHome).map(e=>e.object.id),{includeWalls:!!activeHome.walls.length}));return;
     }
     if(action==='duplicate'){
       const added=home.items.filter(i=>ids.includes(i.id)).map(i=>({...i,id:makeId(),x:i.x+30,y:i.y+18,level:objectFloorLevel(home,i),locked:false}));
@@ -840,7 +846,7 @@ export default function App({workspace,notify,toast,setToast}) {
             {mode==='build'?<BuildPlans home={visibleHome} dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} selection={selection} onWallDown={startWallDrag} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid} onOpeningDown={(e,o)=>{if(tool!=='select')return;e.stopPropagation();if(e.shiftKey){toggleSelected('openings',o.id);return;}setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});}}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false}/>}
             {mode==='build'&&<CanvasBlueprints home={visibleHome} selected={selectedBlueprint} interactive={tool==='select'&&buildable} onPointerDown={startBlueprintDrag}/>}
             {mode==='build'&&tool==='select'&&buildable&&!selectedBlueprint&&<FloorEdgeTargets home={visibleHome} onResize={startFloorEdgeResize}/>}
-            <g className="decoration-layer">{sceneObjects.map(({kind,object:item},itemIndex)=>kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} stepsOnly={mode==='decorate'&&sceneObjects.some(({kind:otherKind,object:other},otherIndex)=>otherIndex>itemIndex&&otherKind==='stair'&&Math.hypot((other.x||0)-(item.x||0),(other.y||0)-(item.y||0))<3)} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={onItemDown}/>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${furnitureAngle(item)}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
+            <g className="decoration-layer">{sceneObjects.map(({kind,object:item},itemIndex)=>kind==='walls'?<TopDownInteriorWalls key={item.id} home={activeHome}/>:kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} stepsOnly={mode==='decorate'&&sceneObjects.some(({kind:otherKind,object:other},otherIndex)=>otherIndex>itemIndex&&otherKind==='stair'&&Math.hypot((other.x||0)-(item.x||0),(other.y||0)-(item.y||0))<3)} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={e=>onItemDown(e,item)}>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${furnitureAngle(item)}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
                 <g transform={`scale(${item.flipped?-1:1} 1)`}><TopDownFurniture item={item} type={item.type} finish={item.finish} custom={home.custom.find(c=>c.id===item.type)}/></g>
                 {tool==='select'&&mode==='decorate'&&selected===item.id&&groupCount<=1&&<FurnitureSelection item={item} onResize={(e,i)=>{if(tool!=='select'||i.locked)return;e.stopPropagation();setDraggedObjects([i.id]);const p=pointFromEvent(e);dragging.current={id:i.id,resize:true,scale:i.scale,center:{x:i.x,y:i.y},distance:Math.max(1,Math.hypot(p.x-i.x,p.y-i.y))};svgRef.current.setPointerCapture(e.pointerId);}}/>}
               </g>)}</g>

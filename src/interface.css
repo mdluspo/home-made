@@ -511,6 +511,8 @@
 .app .workspace:not(.building) { background-color: #dbe3cc; background-image: var(--noise); }
 .topdown-opening { cursor: pointer; }
 .door-leaf { transition: transform .18s; }
+.divider-fade-mask { transition: opacity .28s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .divider-fade-mask { transition: none; } }
 .decorate-door-control { cursor: pointer; outline: none; }
 .decorate-door-control:focus-visible .door-hit-area { stroke: #5d7e48; stroke-width: 2; fill: #c1d2a633; }
 .app .workspace.camera-panning .room-scene,

@@ -2,7 +2,7 @@ import clipping from 'polygon-clipping';
 import {distanceToSegment,floorOutlines} from './model.js';
 import {dividerPolylines} from './dividers.js';
 import {enclosedSpans} from './architecture.js';
-import {openDoorRoomEdges} from './doors.js';
+import {connectedDividerGroups,openDoorDividerEdges} from './doors.js';
 
 export const WALL_HEIGHT=70,CUTAWAY_HEIGHT=0;
 const EPS=.00001;
@@ -618,7 +618,7 @@ export function buildRoomWalls(home){
 export function wallBackgroundGeometry(mesh){
   const back=[],front=[];
   for(const edge of mesh.projectedEdges){
-    (edge.exterior&&edge.b.x-edge.a.x>EPS?back:front).push(edge);
+    if(edge.exterior)(edge.b.x-edge.a.x>EPS?back:front).push(edge);
   }
   return wallPaintRegion(back,front);
 }
@@ -626,11 +626,31 @@ export function wallBackgroundGeometry(mesh){
 // Reuse the same projected solids for opacity and back/front paint ordering.
 // Subtract every solid wall, especially exterior walls, at shared junctions.
 export function openDoorWallGeometry(home,mesh){
-  const faded=openDoorRoomEdges(home,mesh),chosen=new Set(faded);
+  const faded=openDoorDividerEdges(mesh),chosen=new Set(faded);
   return wallPaintRegion(faded,mesh.projectedEdges.filter(edge=>!chosen.has(edge)));
 }
 
-function wallPaintRegion(behind,inFront){
+export function dividerWallGroups(mesh){
+  const groups=connectedDividerGroups(mesh);
+  return groups.map(group=>{
+    const selected=new Set(group.edges);
+    return {...group,geometry:wallPaintRegion(group.edges,mesh.projectedEdges.filter(edge=>!selected.has(edge)))};
+  });
+}
+
+export function interiorWallGeometry(mesh){
+  const outside=mesh.projectedEdges.filter(edge=>edge.exterior),inside=mesh.projectedEdges.filter(edge=>!edge.exterior);
+  if(!inside.length)return [];
+  // Include joined divider miters as well as the simple extruded runs. The
+  // exterior solid is subtracted last and can never be crossed by layer tools.
+  return wallPaintRegion(inside,outside,mesh.silhouette);
+}
+
+export function frontExteriorWallGeometry(mesh){
+  return wallPaintRegion(mesh.projectedEdges.filter(edge=>edge.exterior&&edge.b.x-edge.a.x<=EPS),[]);
+}
+
+function wallPaintRegion(behind,inFront,extra=[]){
   const volumes=edges=>wallSurfaces(edges).map(surface=>surface.original);
   const rear=volumes(behind);
   if(!rear.length)return [];
@@ -640,7 +660,7 @@ function wallPaintRegion(behind,inFront){
     const a={x:ring[i][0],y:ring[i][1]},b={x,y};
     return Math.hypot(b.x-a.x,b.y-a.y)>EPS?[strip({a,b,thickness:4})]:[];
   }))));
-  const background=padded(clipping.union(...rear)),foreground=volumes(inFront);
+  const background=padded(clipping.union(...rear,...(extra.length?[extra]:[]))),foreground=volumes(inFront);
   // Nearer side/divider/front returns still win at shared corners, even when a
   // shallow room makes their projected solid overlap its back wall.
   return snapped(foreground.length?clipping.difference(background,padded(clipping.union(...foreground))):background);
