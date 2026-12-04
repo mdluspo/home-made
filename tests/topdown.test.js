@@ -40,6 +40,29 @@ test('a floor-only pass remains available without any architecture',()=>{
   assert.ok(room.indexOf('class="stair-object"')<room.indexOf('class="topdown-walls"'));
 });
 
+test('open rooms fade only their clipped interior architecture and keep door controls opaque and keyboard-accessible',()=>{
+  const home=normalizePlan({...initialHome(),boundary:rectangleFromPoints({x:100,y:150},{x:700,y:500}),walls:[{id:'divider',points:[{x:400,y:150},{x:400,y:500}]}],openings:[{id:'door',type:'door',x:400,y:300,angle:90,open:true}]});
+  const markup=render(TopDownWallOverlay,{home,onDoor:()=>{}});
+  assert.match(markup,/class="open-room-walls" opacity=".22" clip-path="url\(/);
+  assert.match(markup,/class="solid-room-walls" clip-path="url\(/);
+  assert.match(markup,/class="decorate-door-control" data-door-id="door" role="button" tabindex="0" aria-label="Close door" aria-expanded="true" pointer-events="all"/);
+  assert.match(markup,/class="door-hit-area"[^>]*stroke-width="44" vector-effect="non-scaling-stroke"/);
+  assert.doesNotMatch(render(TopDownWallOverlay,{home:{...home,openings:home.openings.map(o=>({...o,open:false}))},onDoor:()=>{}}),/class="open-room-walls"/);
+});
+
+test('side and angled doors have nonzero hit shapes, including edge-on paired doors',()=>{
+  for(const angle of [0,25,90,180,270]){
+    const r=angle*Math.PI/180;
+    const home=normalizePlan({...initialHome(),boundary:rectangleFromPoints({x:100,y:100},{x:800,y:650}),walls:[{id:'divider',points:[{x:450-220*Math.cos(r),y:350-220*Math.sin(r)},{x:450+220*Math.cos(r),y:350+220*Math.sin(r)}]}],openings:[-1,1].map((side,i)=>({id:`pair-${i}`,type:'door',x:450+side*21*Math.cos(r),y:350+side*21*Math.sin(r),angle,open:false}))});
+    const markup=render(TopDownWallOverlay,{home,onDoor:()=>{}}),match=markup.match(/class="door-hit-area" d="([^"]+)"/);
+    assert.ok(match,'one paired doorway has an interactive target');
+    const points=[...match[1].matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m=>({x:Number(m[1]),y:Number(m[2])}));
+    assert.ok(Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x))>=10,'even an edge-on door has real hit width');
+    assert.ok(Math.max(...points.map(p=>p.y))-Math.min(...points.map(p=>p.y))>0);
+    assert.equal((markup.match(/class="decorate-door-control"/g)||[]).length,1,'paired leaves share one toggle control');
+  }
+});
+
 test('decorate retains both paired door leaves and swings them oppositely without rotating their verticals',()=>{
   for(const angle of [0,25,90]){
     const r=angle*Math.PI/180;

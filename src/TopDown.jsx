@@ -1,7 +1,7 @@
 import React,{useId,useMemo} from 'react';
 import {Character} from './Art.jsx';
 import { floorOutlines, furnitureFootprint, furnitureVisualBounds } from './model.js';
-import {buildRoomWalls,openingOccluders,wallBackgroundGeometry,wallGeometryPath} from './roomWalls.js';
+import {buildRoomWalls,openingOccluders,openDoorWallGeometry,wallBackgroundGeometry,wallGeometryPath} from './roomWalls.js';
 import {LevelLabels} from './LevelLabels.jsx';
 import {StairObject} from './Stairs.jsx';
 import {gameCursor} from './cursors.js';
@@ -138,18 +138,50 @@ function RoomOpening({opening:o,height,onDoor,mask,leafMask,portalClip}){
   </g>;
 }
 
-export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=true,showArchitecture=true,architectureOnly=false,wallLayer='all',floorVoids=[],children}){
+function DoorControl({opening:o,onDoor,onPointerDown}){
+  const half=(o.doorSpan||42)/2,height=o.height>18?o.height:0;
+  let target=height?openingFace(o,-half,half,0,height):openingBand(o,-half,half,0,Math.max(5,o.thickness/2));
+  if(height&&sideOpening(o)){
+    // An edge-on panel has zero geometric width. Give it a real hit rectangle
+    // as well as a non-scaling touch margin, so every side door is clickable.
+    const points=[-half,half].flatMap(x=>[openingPoint(o,x,0),openingPoint(o,x,height)]),padding=Math.max(6,o.thickness/2);
+    const left=Math.min(...points.map(p=>p.x))-padding,right=Math.max(...points.map(p=>p.x))+padding,top=Math.min(...points.map(p=>p.y)),bottom=Math.max(...points.map(p=>p.y));
+    target=pathOf([{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}])+' Z';
+  }
+  return <g className="decorate-door-control" data-door-id={o.id} role="button" tabIndex="0" aria-label={o.open?'Close door':'Open door'} aria-expanded={!!o.open} pointerEvents="all"
+    onPointerDown={e=>{if(e.button!==0)return;if(onPointerDown)onPointerDown(e,o);else{e.stopPropagation();onDoor(o);}}}
+    onClick={e=>{if(e.detail===0){e.stopPropagation();onDoor(o);}}}
+    onKeyDown={e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();e.stopPropagation();onDoor(o);}}}>
+    <title>{o.open?'Close door and restore room walls':'Open door to see inside the room'}</title>
+    <path className="door-hit-area" d={target} fill="transparent" stroke="transparent" strokeWidth={sideOpening(o)?44:24} vectorEffect="non-scaling-stroke"/>
+  </g>;
+}
+
+export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabels=true,showStairs=true,showArchitecture=true,architectureOnly=false,wallLayer='all',floorVoids=[],children}){
   const maskId=`room-opening-depth-${useId().replace(/:/g,'')}`;
   const mesh=useMemo(()=>buildRoomWalls(home),[home.boundary,home.outlines,home.holes,home.walls,home.openings,home.sections]);
   const backWalls=useMemo(()=>wallLayer==='all'?'':wallGeometryPath(wallBackgroundGeometry(mesh)),[mesh,wallLayer]);
+  const fadedWalls=useMemo(()=>wallGeometryPath(openDoorWallGeometry(home,mesh)),[mesh]);
   // buildRoomWalls already normalizes adjacent windows into one span. Reusing
   // that list here keeps the decorated pane identical to the floor-plan cutout.
   const openings=useMemo(()=>showArchitecture?mesh.openings.map(o=>({...o,occlusion:wallGeometryPath(openingOccluders(mesh,o)),leafOcclusion:wallGeometryPath(openingOccluders(mesh,o,{leaf:true})),pairedLeafOcclusions:o.doorSpan>42?[-1,1].map(side=>wallGeometryPath(openingOccluders(mesh,o,{leaf:true,hingeAlong:side*o.doorSpan/2,leafLength:-side*o.doorSpan/2,swing:-side*70}))):[]})):[],[mesh,showArchitecture]);
   if(!home.boundary.length)return null;
   const outline=floorVoids.length?wallGeometryPath(clipping.difference(floorOutlines(home).map(r=>[r.map(p=>[p.x,p.y])]),...[...(home.holes||[]),...floorVoids].map(r=>[r.map(p=>[p.x,p.y])]))):[...floorOutlines(home),...(home.holes||[])].map(r=>pathOf(r)+' Z').join(' ');
   const floor={oak:'#d8b98c',birch:'#e9d5ae',tile:'#bdc9ad',rose:'#c3a092'}[home.floor];
+  const wallShapes=<g className="topdown-walls" pointerEvents="none">
+    <g className="wall-faces" fill={home.wallColor} stroke="none">
+      <path className="wall-face" d={wallGeometryPath(mesh.faces)} fillRule="evenodd"/>
+      <path className="wall-face-shading" d={wallGeometryPath(mesh.faces)} fill={`url(#${maskId}-wall-wash)`} fillRule="evenodd"/>
+    </g>
+    <g className="wall-caps" fill="#f2efdb">
+      {mesh.surfaces.filter(s=>s.kind==='cap').map((surface,i)=><path key={i} className="joined-wall-cap" data-height={surface.height} d={wallGeometryPath(surface.geometry)} fillRule="evenodd"/>)}
+      <path className="continuous-wall-rim" d={wallGeometryPath(mesh.rim)} fillRule="evenodd" stroke="#748164" strokeWidth="1.5"/>
+    </g>
+    <path className="wall-silhouette" d={wallGeometryPath(mesh.silhouette)} fill="none" stroke="#748164" strokeWidth="1.6"/>
+  </g>;
   return <g className={architectureOnly?'topdown-wall-overlay':'topdown-room'} pointerEvents={architectureOnly?'none':undefined} strokeLinecap="round" strokeLinejoin="round">
     <defs>
+      {showArchitecture&&!!fadedWalls&&[false,true].map(faded=><clipPath key={String(faded)} id={`${maskId}-${faded?'faded':'solid'}-walls`} clipPathUnits="userSpaceOnUse"><path className={faded?'faded-wall-region':'solid-wall-region'} d={`${faded?'':'M-1000000-1000000H1000000V1000000H-1000000Z '}${fadedWalls}`} clipRule="evenodd"/></clipPath>)}
       {showArchitecture&&wallLayer!=='all'&&<clipPath id={`${maskId}-wall-layer`} clipPathUnits="userSpaceOnUse"><path className="wall-layer-region" d={`${wallLayer==='front'?'M-1000000-1000000H1000000V1000000H-1000000Z ':''}${backWalls}`} clipRule="evenodd"/></clipPath>}
       <linearGradient id={`${maskId}-wall-wash`} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff9e4" stopOpacity=".3"/><stop offset=".35" stopColor="#fff9e4" stopOpacity="0"/><stop offset="1" stopColor="#526347" stopOpacity=".13"/></linearGradient>
       <filter id={`${maskId}-wall-contact`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter>
@@ -172,18 +204,11 @@ export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=
     {children&&<g className="floor-details" clipPath={`url(#${maskId}-floor-details)`}>{children}</g>}
     {showStairs&&(home.stairs||[]).map(s=><StairObject key={s.id} stair={s} decorated onPointerDown={onStairDown}/>)}
     </>}
-    {showArchitecture&&<g className="wall-architecture" data-wall-layer={wallLayer} clipPath={wallLayer==='all'?undefined:`url(#${maskId}-wall-layer)`}><g className="topdown-walls" pointerEvents="none">
-      <g className="wall-faces" fill={home.wallColor} stroke="none">
-        <path className="wall-face" d={wallGeometryPath(mesh.faces)} fillRule="evenodd"/>
-        <path className="wall-face-shading" d={wallGeometryPath(mesh.faces)} fill={`url(#${maskId}-wall-wash)`} fillRule="evenodd"/>
-      </g>
-      <g className="wall-caps" fill="#f2efdb">
-        {mesh.surfaces.filter(s=>s.kind==='cap').map((surface,i)=><path key={i} className="joined-wall-cap" data-height={surface.height} d={wallGeometryPath(surface.geometry)} fillRule="evenodd"/>)}
-        <path className="continuous-wall-rim" d={wallGeometryPath(mesh.rim)} fillRule="evenodd" stroke="#748164" strokeWidth="1.5"/>
-      </g>
-      <path className="wall-silhouette" d={wallGeometryPath(mesh.silhouette)} fill="none" stroke="#748164" strokeWidth="1.6"/>
-    </g>
-    {[...openings].sort((a,b)=>a.y-b.y).map(o=>{const id=`${maskId}-${openings.indexOf(o)}`;return <g key={o.id} className="depth-sorted-opening" data-plan-depth={o.y}><RoomOpening opening={o} height={o.height} onDoor={onDoor} mask={`url(#${id})`} leafMask={`url(#${id}-leaf)`} portalClip={`url(#${id}-portal)`}/></g>;})}</g>}
+    {showArchitecture&&<g className="wall-architecture" data-wall-layer={wallLayer} clipPath={wallLayer==='all'?undefined:`url(#${maskId}-wall-layer)`} pointerEvents="none">
+      {fadedWalls?<><g className="solid-room-walls" clipPath={`url(#${maskId}-solid-walls)`}>{wallShapes}</g><g className="open-room-walls" opacity=".22" clipPath={`url(#${maskId}-faded-walls)`}>{wallShapes}</g></>:wallShapes}
+      {[...openings].sort((a,b)=>a.y-b.y).map(o=>{const id=`${maskId}-${openings.indexOf(o)}`;return <g key={o.id} className="depth-sorted-opening" data-plan-depth={o.y}><RoomOpening opening={o} height={o.height} mask={`url(#${id})`} leafMask={`url(#${id}-leaf)`} portalClip={`url(#${id}-portal)`}/></g>;})}
+    </g>}
+    {showArchitecture&&onDoor&&openings.filter(o=>o.type==='door').map(o=><DoorControl key={o.id} opening={o} onDoor={onDoor} onPointerDown={onDoorPointerDown}/>)}
     {!architectureOnly&&showLabels&&<LevelLabels home={home} raised/>}
   </g>;
 }
@@ -191,8 +216,8 @@ export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=
 // Only foreground architecture paints after decorations. The complementary
 // back-wall pass lives below them, so wall art stays visible and selectable.
 // Both passes reuse the exact same faces, caps, cutouts and openings.
-export function TopDownWallOverlay({home}){
-  return <TopDownRoom home={home} architectureOnly wallLayer="front" showLabels={false} showStairs={false}/>;
+export function TopDownWallOverlay({home,onDoor,onDoorPointerDown}){
+  return <TopDownRoom home={home} onDoor={onDoor} onDoorPointerDown={onDoorPointerDown} architectureOnly wallLayer="front" showLabels={false} showStairs={false}/>;
 }
 
 // RPG-style three-quarter overhead art: axes stay square to the room, while

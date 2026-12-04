@@ -2,6 +2,7 @@ import clipping from 'polygon-clipping';
 import {distanceToSegment,floorOutlines} from './model.js';
 import {dividerPolylines} from './dividers.js';
 import {enclosedSpans} from './architecture.js';
+import {openDoorRoomEdges} from './doors.js';
 
 export const WALL_HEIGHT=70,CUTAWAY_HEIGHT=0;
 const EPS=.00001;
@@ -619,8 +620,19 @@ export function wallBackgroundGeometry(mesh){
   for(const edge of mesh.projectedEdges){
     (edge.exterior&&edge.b.x-edge.a.x>EPS?back:front).push(edge);
   }
+  return wallPaintRegion(back,front);
+}
+
+// Reuse the same projected solids for opacity and back/front paint ordering.
+// Subtract every solid wall, especially exterior walls, at shared junctions.
+export function openDoorWallGeometry(home,mesh){
+  const faded=openDoorRoomEdges(home,mesh),chosen=new Set(faded);
+  return wallPaintRegion(faded,mesh.projectedEdges.filter(edge=>!chosen.has(edge)));
+}
+
+function wallPaintRegion(behind,inFront){
   const volumes=edges=>wallSurfaces(edges).map(surface=>surface.original);
-  const rear=volumes(back);
+  const rear=volumes(behind);
   if(!rear.length)return [];
   // Include the architecture's outline strokes, not only its filled solid.
   // Otherwise half a back-wall outline would still paint over a wall sticker.
@@ -628,7 +640,7 @@ export function wallBackgroundGeometry(mesh){
     const a={x:ring[i][0],y:ring[i][1]},b={x,y};
     return Math.hypot(b.x-a.x,b.y-a.y)>EPS?[strip({a,b,thickness:4})]:[];
   }))));
-  const background=padded(clipping.union(...rear)),foreground=volumes(front);
+  const background=padded(clipping.union(...rear)),foreground=volumes(inFront);
   // Nearer side/divider/front returns still win at shared corners, even when a
   // shallow room makes their projected solid overlap its back wall.
   return snapped(foreground.length?clipping.difference(background,padded(clipping.union(...foreground))):background);

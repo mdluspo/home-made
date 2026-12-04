@@ -4,6 +4,7 @@ import {linkFloorBlueprints} from './floors.js';
 import {recordHistory,travelHistory} from './history.js';
 import {projectStorage as storage} from './projectStorage.js';
 import {makeProject,readProjectLink,usernameId} from './projectFiles.js';
+import {toggleDoors} from './doors.js';
 
 export function useProjects(notify){
   const [profile,setProfile]=useState(null),[projects,setProjects]=useState([]),[project,setProject]=useState(null);
@@ -68,8 +69,7 @@ export function useProjects(notify){
   },[persist]);
   const toggleDoor=useCallback(id=>{
     const old=current.current;if(!old)return;
-    const ids=new Set(Array.isArray(id)?id:[id]);
-    const home={...old.home,openings:old.home.openings.map(o=>ids.has(o.id)?{...o,open:!o.open}:o)};
+    const home=toggleDoors(old.home,id);if(home===old.home)return;
     if(old.access==='view'){current.current={...old,home};setHome(home);return;}
     commit(home);
   },[commit]);

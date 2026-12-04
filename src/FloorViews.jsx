@@ -48,7 +48,7 @@ function stairVoid(stair,offset){
   const r=(stair.rotation||0)*Math.PI/180,s=stair.scale||1;
   return stairPolygons(stair).map(ring=>ring.map(({x,y})=>({x:stair.x+offset.x+(x*Math.cos(r)-y*Math.sin(r))*s,y:stair.y+offset.y+(x*Math.sin(r)+y*Math.cos(r))*s})));
 }
-export function FloorStack({home,level,onDoor,onStairDown,externalObjects=false,showLabels=true}){
+export function FloorStack({home,level,onDoor,onDoorPointerDown,onStairDown,externalObjects=false,showLabels=true}){
   const fogId=`floor-fog-${useId().replace(/:/g,'')}`;
   const {floors,active,adjacent,adjacentOffset}=useMemo(()=>stackLayers(home,level),[home,level]);
   const data=useMemo(()=>floorHome(home,active),[home,active]);
@@ -66,11 +66,11 @@ export function FloorStack({home,level,onDoor,onStairDown,externalObjects=false,
       <TopDownWallOverlay home={neighbor}/>
     </g>}
     <g className="active-floor" data-level={active.level}>
-      <TopDownRoom home={data} floorVoids={voids} onDoor={onDoor} showStairs={false} showLabels={showLabels} wallLayer="back">
+      <TopDownRoom home={data} floorVoids={voids} showStairs={false} showLabels={showLabels} wallLayer="back">
         {arrivals.map(s=><StairArrival key={s.id} stair={{...s,x:s.x+adjacentOffset.x,y:s.y+adjacentOffset.y}} fromLevel={adjacent.level}/>)}
       </TopDownRoom>
       {!externalObjects&&objects(data,true)}
-      {!externalObjects&&<TopDownWallOverlay home={data}/>}
+      {!externalObjects&&<TopDownWallOverlay home={data} onDoor={onDoor} onDoorPointerDown={onDoorPointerDown}/>}
     </g>
   </g>;
 }

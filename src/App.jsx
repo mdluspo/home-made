@@ -145,6 +145,7 @@ export default function App({workspace,notify,toast,setToast}) {
   const touchGesture = useRef(createTouchGesture()), touchEditSnapshot = useRef(null), suppressTouchClick = useRef(false);
   const marqueeRef=useRef(null);
   const cameraDrag=useRef(null),suppressContextUntil=useRef(0);
+  const doorPress=useRef(null);
   const visibleHome=preview?.home||home;
   const floorLayers=useMemo(()=>stackLayers(visibleHome,activeLevel),[visibleHome,activeLevel]);
   const activeHome=useMemo(()=>floorHome(visibleHome,draftFloor?null:floorLayers.active),[visibleHome,floorLayers.active,draftFloor]);
@@ -169,6 +170,7 @@ export default function App({workspace,notify,toast,setToast}) {
 
   useEffect(() => { setSelected(null);setSelectedBlueprint(null); setSelectedWall(null);setSelection(emptySelection()); setPosition(homeSpawn(home));setCamera({x:0,y:0}); }, [projectId]);
   const cancelCanvasEdit=()=>{
+    doorPress.current=null;
     dragging.current=null;drawing.current=null;marqueeRef.current=null;
     setDraggedObjects([]);setPreview(null);setMarquee(null);
     const snapshot=touchEditSnapshot.current;
@@ -182,7 +184,7 @@ export default function App({workspace,notify,toast,setToast}) {
   };window.addEventListener('blur',clear);return()=>window.removeEventListener('blur',clear);},[]);
   useEffect(()=>{
     touchGesture.current=createTouchGesture();touchEditSnapshot.current=null;suppressTouchClick.current=false;
-    cameraDrag.current=null;dragging.current=null;drawing.current=null;marqueeRef.current=null;
+    cameraDrag.current=null;doorPress.current=null;dragging.current=null;drawing.current=null;marqueeRef.current=null;
     setPanning(false);setDraggedObjects([]);setPreview(null);setMarquee(null);polygonDraft.current=[];setStroke([]);
   },[projectId,mode,page]);
   useEffect(() => { if (role === 'viewer') setMode('decorate'); }, [role]);
@@ -356,6 +358,7 @@ export default function App({workspace,notify,toast,setToast}) {
     }
   };
   const onSceneMove = e => {
+    if(doorPress.current&&Math.hypot(e.clientX-doorPress.current.x,e.clientY-doorPress.current.y)>8)doorPress.current=null;
     if(e.pointerType==='touch'&&mode!=='explore'&&updateCanvasTouch(e,'move').suppressEdit)return;
     if(cameraDrag.current){
       const d=cameraDrag.current,p=cameraPoint(e);
@@ -407,6 +410,10 @@ export default function App({workspace,notify,toast,setToast}) {
     if(e.pointerType==='touch'&&mode!=='explore'){
       if(updateCanvasTouch(e,'up').suppressEdit)return;
       touchEditSnapshot.current=null;
+    }
+    const pressed=doorPress.current;doorPress.current=null;
+    if(pressed&&e.pointerId===pressed.pointerId&&Math.hypot(e.clientX-pressed.x,e.clientY-pressed.y)<=8){
+      workspace.toggleDoor(pressed.opening.doorIds||pressed.opening.id);return;
     }
     if(cameraDrag.current){
       if(e.pointerId!==cameraDrag.current.pointerId)return;
@@ -474,6 +481,12 @@ export default function App({workspace,notify,toast,setToast}) {
     setSelected(item.id);
     if (item.locked) {setSelection({...emptySelection(),items:[item.id]});return;}
     startGroupDrag(e,selection.items.includes(item.id)?selection:{...emptySelection(),items:[item.id]});
+  };
+  const onDoorDown=(e,opening)=>{
+    if(e.button!==0||mode!=='decorate'||tool!=='select'&&editable)return;
+    e.preventDefault();e.stopPropagation();setFloorContext(null);
+    doorPress.current={opening,pointerId:e.pointerId,x:e.clientX,y:e.clientY};
+    svgRef.current.setPointerCapture(e.pointerId);
   };
   const onStairDown=(e,stair)=>{
     if(e.button!==0||mode==='explore'||tool!=='select'||!buildable)return;
@@ -824,7 +837,7 @@ export default function App({workspace,notify,toast,setToast}) {
           onDoubleClick={e=>{if(mode==='decorate'&&tool==='fence'){e.preventDefault();e.stopPropagation();finishFence();}}}
           onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';}} onDrop={e=>{e.preventDefault();const type=e.dataTransfer.getData('application/home-made');if(type)addItem(type,pointFromEvent(e));}}>
           <g ref={groupRef} transform={`translate(${camera.x+540*(1-zoom)} ${camera.y+385*(1-zoom)}) scale(${zoom}) translate(${floorShift.x} ${floorShift.y})`}>
-            {mode==='build'?<BuildPlans home={visibleHome} dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} selection={selection} onWallDown={startWallDrag} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid} onOpeningDown={(e,o)=>{if(tool!=='select')return;e.stopPropagation();if(e.shiftKey){toggleSelected('openings',o.id);return;}setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});}}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false} onDoor={o=>{if(mode!=='explore')return;workspace.toggleDoor(o.doorIds||o.id);}}/>}
+            {mode==='build'?<BuildPlans home={visibleHome} dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} selection={selection} onWallDown={startWallDrag} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid} onOpeningDown={(e,o)=>{if(tool!=='select')return;e.stopPropagation();if(e.shiftKey){toggleSelected('openings',o.id);return;}setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});}}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false}/>}
             {mode==='build'&&<CanvasBlueprints home={visibleHome} selected={selectedBlueprint} interactive={tool==='select'&&buildable} onPointerDown={startBlueprintDrag}/>}
             {mode==='build'&&tool==='select'&&buildable&&!selectedBlueprint&&<FloorEdgeTargets home={visibleHome} onResize={startFloorEdgeResize}/>}
             <g className="decoration-layer">{sceneObjects.map(({kind,object:item},itemIndex)=>kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} stepsOnly={mode==='decorate'&&sceneObjects.some(({kind:otherKind,object:other},otherIndex)=>otherIndex>itemIndex&&otherKind==='stair'&&Math.hypot((other.x||0)-(item.x||0),(other.y||0)-(item.y||0))<3)} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={onItemDown}/>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${furnitureAngle(item)}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
@@ -833,7 +846,7 @@ export default function App({workspace,notify,toast,setToast}) {
               </g>)}</g>
 
             {!!stroke.length&&<g pointerEvents="none">{tool==='fence'?<g opacity=".65"><Fence item={{points:stroke}}/>{stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r="4" fill="#fffdf1" stroke="#5d7e48"/>)}{stroke.length>1&&<Dimension a={stroke.at(-2)} b={stroke.at(-1)} live/>}</g>:['rectangle','ellipse','balcony'].includes(tool)&&stroke.length>1?<><path d={tool==='ellipse'?ellipsePath(stroke[0],stroke.at(-1)):'M'+rectangleFromPoints(stroke[0],stroke.at(-1)).map(p=>p.x+','+p.y).join(' L')+' Z'} fill="#f9fbef88" stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4"/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[0]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} live/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[2]} live/></>:<><path d={['wall','freeform','polygon'].includes(tool)?'M'+stroke.map(p=>p.x+','+p.y).join(' L'):smoothPath(stroke,tool==='boundary')} fill={['polygon','boundary'].includes(tool)?'#c1cda329':'none'} stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4" strokeLinecap="round"/>{['wall','freeform'].includes(tool)&&stroke.length>1&&<Dimension a={stroke[0]} b={stroke.at(-1)} live/>}{tool==='polygon'&&stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={i===0?6:3} fill="#f9fbef" stroke="#7c9965" strokeWidth="1.5"/>)}</>}</g>}
-            {mode==='decorate'&&<TopDownWallOverlay home={activeHome}/>}
+            {mode==='decorate'&&<TopDownWallOverlay home={activeHome} onDoor={tool==='select'||!editable?o=>workspace.toggleDoor(o.doorIds||o.id):undefined} onDoorPointerDown={onDoorDown}/>}
             {tool==='select'&&groupBounds&&groupCount>0&&!singleFurnitureSelection&&!(mode==='build'&&groupCount===1&&selection.walls.length===1)&&<g className="group-selection"><rect {...groupBounds} rx="3" fill="none" stroke="#fffdf1" strokeWidth="5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents="none"/><rect {...groupBounds} rx="3" fill="none" stroke="#5d7e48" strokeWidth="2.2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents={openingSelectionOnly?'none':'stroke'} onPointerDown={openingSelectionOnly?undefined:e=>startGroupDrag(e)}/>
               {[[groupBounds.x,groupBounds.y],[groupBounds.x+groupBounds.width,groupBounds.y],[groupBounds.x+groupBounds.width,groupBounds.y+groupBounds.height],[groupBounds.x,groupBounds.y+groupBounds.height]].map(([x,y],i)=><g key={i} className={canResizeOutline?'selection-box-resize-handle':undefined} aria-label={canResizeOutline?`Resize outline width and height ${i+1}`:undefined} pointerEvents={canResizeOutline?'all':'none'} style={canResizeOutline?{cursor:gameCursor(i%2===0?'nwse-resize':'nesw-resize')}:undefined} onPointerDown={canResizeOutline?e=>startOutlineBoxResize(e,i):undefined}>
                 {canResizeOutline&&<rect x={x-10/zoom} y={y-10/zoom} width={20/zoom} height={20/zoom} fill="transparent"/>}
