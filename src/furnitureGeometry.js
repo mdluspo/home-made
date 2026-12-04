@@ -2,19 +2,100 @@
 // gravity. The SVG wrapper owns placement/rotation/scale, as it does for stairs.
 const p=(x,y,z=0)=>({x,y,z});
 const shade=(hex,amount)=>'#'+hex.slice(1).match(/../g).map(c=>Math.max(0,Math.min(255,parseInt(c,16)+amount)).toString(16).padStart(2,'0')).join('');
-export const furnitureAngle=item=>((Number.isFinite(item?.rotation)?item.rotation:0)%360+360)%360;
-export function projectFurniturePoint(point,rotation=0,flipped=false){
-  const r=rotation*Math.PI/180,z=point.z||0;
-  return {x:(flipped?-point.x:point.x)-Math.sin(r)*z,y:point.y-Math.cos(r)*z};
+// Old projects may contain 45-degree rotations. Render and hit-test them using
+// the same nearest cardinal direction without rewriting the saved project.
+export const furnitureAngle=item=>{
+  const angle=((Number.isFinite(item?.rotation)?item.rotation:0)%360+360)%360;
+  return item?.type==='fence'?angle:Math.round(angle/90)*90%360;
+};
+export function projectFurniturePoint(point,rotation=0,flipped=false,projection){
+  const r=rotation*Math.PI/180,z=point.z||0,x=flipped?-point.x:point.x;
+  const depthScale=projection?.depthScale??1,anchorY=projection?.anchorY??0;
+  // Foreshorten camera-space depth, NEVER the physical model's depth. Turning
+  // a cabinet sideways must expose its real side width, not a flattened top.
+  const planDepth=x*Math.sin(r)+point.y*Math.cos(r),lift=z+(1-depthScale)*planDepth-anchorY;
+  return {x:x-Math.sin(r)*lift,y:point.y-Math.cos(r)*lift};
 }
-export function furnitureDepth(point,rotation=0,flipped=false){
+export function furnitureDepth(point,rotation=0,flipped=false,projection){
   const r=rotation*Math.PI/180;
-  return (flipped?-point.x:point.x)*Math.sin(r)+point.y*Math.cos(r)+(point.z||0);
+  return (flipped?-point.x:point.x)*Math.sin(r)+point.y*Math.cos(r)+(point.z||0)*(projection?.depthScale??1);
 }
-export function furnitureFaceVisible(face,rotation=0,flipped=false){
+export function furnitureFaceVisible(face,rotation=0,flipped=false,projection){
   if(!face.normal)return true;
   const r=rotation*Math.PI/180,n=face.normal;
-  return (flipped?-n.x:n.x)*Math.sin(r)+n.y*Math.cos(r)+n.z>1e-6;
+  return (flipped?-n.x:n.x)*Math.sin(r)+n.y*Math.cos(r)+n.z*(projection?.depthScale??1)>1e-6;
+}
+
+// Sort intersecting projected surfaces by their actual depth at the overlap,
+// rather than by the centre of each face. A large seat/tabletop must not paint
+// OVER a smaller cushion/cup that physically rests on it.
+const area=poly=>poly.reduce((sum,p,i)=>{const q=poly[(i+1)%poly.length];return sum+p.x*q.y-q.x*p.y;},0)/2;
+function overlap(a,b){
+  let output=a;
+  const sign=Math.sign(area(b));
+  for(let i=0;i<b.length&&output.length;i++){
+    const c=b[i],d=b[(i+1)%b.length],input=output;output=[];
+    const side=p=>sign*((d.x-c.x)*(p.y-c.y)-(d.y-c.y)*(p.x-c.x));
+    let prev=input.at(-1),before=side(prev);
+    for(const point of input){
+      const after=side(point);
+      if((after>=0)!==(before>=0)){
+        const t=before/(before-after);output.push({x:prev.x+(point.x-prev.x)*t,y:prev.y+(point.y-prev.y)*t});
+      }
+      if(after>=0)output.push(point);
+      prev=point;before=after;
+    }
+  }
+  return output;
+}
+const orderedViews=new WeakMap();
+export function furnitureSurfaces(mesh,rotation=0,flipped=false){
+  const key=`${rotation}:${flipped}`;
+  if(orderedViews.get(mesh)?.has(key))return orderedViews.get(mesh).get(key);
+  const r=rotation*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+  const depthScale=mesh.projection?.depthScale??1,anchorY=mesh.projection?.anchorY??0;
+  const faces=mesh.map((face,index)=>{
+    const points=face.points.map(p=>{
+      const x=flipped?-p.x:p.x,y=x*s+p.y*c;
+      return {x:x*c-p.y*s,y:y*depthScale+anchorY-p.z,depth:y+p.z*depthScale};
+    });
+    const xs=points.map(p=>p.x),ys=points.map(p=>p.y),pad=face.open?(face.width||1)/2:0;
+    const bounds={x:Math.min(...xs)-pad,y:Math.min(...ys)-pad,X:Math.max(...xs)+pad,Y:Math.max(...ys)+pad};
+    const polygon=face.open?[{x:bounds.x,y:bounds.y},{x:bounds.X,y:bounds.y},{x:bounds.X,y:bounds.Y},{x:bounds.x,y:bounds.Y}]:points;
+    const depth=points.reduce((sum,p)=>sum+p.depth,0)/points.length+(face.bias||0);
+    let depthAt=()=>depth;
+    if(!face.open)for(let i=1;i<points.length-1;i++){
+      const a=points[0],b=points[i],d=points[i+1],bx=b.x-a.x,by=b.y-a.y,dx=d.x-a.x,dy=d.y-a.y,det=bx*dy-by*dx;
+      if(Math.abs(det)<1e-6)continue;
+      const u=((b.depth-a.depth)*dy-(d.depth-a.depth)*by)/det,v=(bx*(d.depth-a.depth)-dx*(b.depth-a.depth))/det;
+      depthAt=p=>a.depth+u*(p.x-a.x)+v*(p.y-a.y)+(face.bias||0);break;
+    }
+    return {...face,index,depth,depthAt,polygon,bounds,after:[],before:0,hardBefore:0};
+  }).filter(f=>furnitureFaceVisible(f,rotation,flipped,mesh.projection));
+  for(let i=0;i<faces.length;i++)for(let j=i+1;j<faces.length;j++){
+    const a=faces[i],b=faces[j],A=a.bounds,B=b.bounds;
+    if(A.X<=B.x||B.X<=A.x||A.Y<=B.y||B.Y<=A.y)continue;
+    const poly=overlap(a.polygon,b.polygon);
+    if(poly.length<3||Math.abs(area(poly))<.001)continue;
+    const point={x:poly.reduce((sum,p)=>sum+p.x,0)/poly.length,y:poly.reduce((sum,p)=>sum+p.y,0)/poly.length};
+    const delta=a.depthAt(point)-b.depthAt(point);
+    if(Math.abs(delta)<.001)continue;
+    const [back,front]=delta<0?[a,b]:[b,a];
+    // Parallel surfaces cannot physically cross. Keep their ordering even
+    // when an intersecting frame/leg produces a cycle elsewhere in the graph.
+    const an=a.normal,bn=b.normal,hard=an&&bn&&Math.abs(an.x-bn.x)+Math.abs(an.y-bn.y)+Math.abs(an.z-bn.z)<1e-6;
+    back.after.push({face:front,hard});front.before++;if(hard)front.hardBefore++;
+  }
+  const sorted=[],pending=new Set(faces);
+  while(pending.size){
+    const candidates=[...pending].filter(f=>!f.before),safe=[...pending].filter(f=>!f.hardBefore);
+    const next=(candidates.length?candidates:safe.length?safe:[...pending]).sort((a,b)=>a.depth-b.depth||a.index-b.index)[0];
+    sorted.push(next);pending.delete(next);next.after.forEach(({face,hard})=>{face.before--;if(hard)face.hardBefore--;});
+  }
+  // Keep only the order/immutable design in the cache, not the temporary
+  // intersection graph and closures (important on memory-limited phones).
+  const ordered=sorted.map(({index})=>({...mesh[index],index}));
+  const views=orderedViews.get(mesh)||new Map();views.set(key,ordered);orderedViews.set(mesh,views);return ordered;
 }
 
 function buildFurnitureGeometry(type,w,h){
@@ -31,34 +112,52 @@ function buildFurnitureGeometry(type,w,h){
     face([p(x,Y,z),p(X,Y,z),p(X,Y,Z),p(x,Y,Z)],color,p(0,1,0),{material,...options});
     top(x,y,Z,width,depth,shade(color,18),{material,...options});
   };
-  const cylinder=(x,y,z,rx,ry,height,color,material,n=24)=>{
+  const cylinder=(x,y,z,rx,ry,height,color,material,n=24,options={})=>{
     const ring=Array.from({length:n},(_,i)=>{const a=i*2*Math.PI/n;return p(x+rx*Math.cos(a),y+ry*Math.sin(a),z);});
-    ring.forEach((a,i)=>{const b=ring[(i+1)%n],theta=(i+.5)*2*Math.PI/n;face([a,b,{...b,z:z+height},{...a,z:z+height}],shade(color,Math.round(-6-7*Math.cos(theta))),p(Math.cos(theta),Math.sin(theta),0),{material,stroke:'none',width:0});});
-    face(ring.map(q=>({...q,z:z+height})),shade(color,13),p(0,0,1),{material,width:1.1});
+    ring.forEach((a,i)=>{const b=ring[(i+1)%n],theta=(i+.5)*2*Math.PI/n;face([a,b,{...b,z:z+height},{...a,z:z+height}],shade(color,Math.round(-6-7*Math.cos(theta))),p(Math.cos(theta),Math.sin(theta),0),{material,stroke:'none',width:0,...options});});
+    face(ring.map(q=>({...q,z:z+height})),shade(color,13),p(0,0,1),{material,width:1.1,...options});
   };
-  const leg=(x,y,z=0,height=18,color=W)=>box(x-1.8,y-1.8,z,3.6,3.6,height,color,'wood');
+  const leg=(x,y,z=0,height=18,color=W)=>box(x-1.8,y-1.8,z,3.6,3.6,height,color,'wood',{part:'leg'});
   const legs=(width=w,depth=h,height=18,z=0)=>{for(const x of [-width/2+6,width/2-6])for(const y of [-depth/2+5,depth/2-5])leg(x,y,z,height);};
   const knob=(x,y,z)=>box(x-2,y,z-1,4,1.5,2,'#e8dbaf','metal');
   const drawer=(x,y,z,width,height)=>{panel(x,y+.05,z,width,height,shade(W,5),{material:'wood',width:.8});knob(x+width/2,y+.2,z+height-3);};
   const cup=(x,y,z)=>{cylinder(x,y,z,4,3,6,'#e7dfc5','ceramic',16);cylinder(x,y,z+6,3,2,.3,'#9f8864','');wire([p(x+4,y,z+2),p(x+7,y,z+2),p(x+7,y,z+5),p(x+4,y,z+5)],'#b5a07b',1.2);};
   const book=(x,y,z,width=17,depth=13)=>{box(x,y,z,width,depth,3,'#e4dbc1','paper');top(x-.5,y-.5,z+3.2,width+1,depth+1,'#a0b09b',{material:'fabric'});};
-  const frontTexture=(x,y,z,width,height,source)=>panel(x,y+.03,z,width,height,W,{texture:source,material:'wood',bias:.04});
+  const frontTexture=(x,y,z,width,height,source)=>panel(x,y+.03,z,width,height,W,{texture:source,bias:.04});
+  const topTexture=(x,y,z,width,depth,source)=>top(x,y,z+.03,width,depth,W,{texture:{...source,plane:'top'},bias:.04});
   const solidCase=(height=34,sourceTop=-h/2-4,sourceBottom=h/2-4)=>{
     legs(w,h,5);box(-w/2,-h/2,4,w,h,height,W);frontTexture(-w/2,h/2,4,w,height,{x:-w/2,y:sourceTop,width:w,height:sourceBottom-sourceTop});
+    const crop=type==='cabinet'?[-h/2-16,19]:type==='nightstand'?[-h/2-12,15]:type==='filingCabinet'?[-h/2-28,8]:[sourceTop-12,12];
+    topTexture(-w/2,-h/2,height+4.1,w,h,{x:-w/2,y:crop[0],width:w,height:crop[1]});
   };
   switch(type){
-    case 'sofa':case 'sectional':case 'chair':case 'recliner':{
-      const arm=type==='chair'?6:9,seat=14,back=35,sectional=type==='sectional';
+    case 'chair':{
+      // The original chair is a honey-coloured wooden armchair, not a green
+      // miniature sofa. All four views share these exact parts and finishes.
+      const x=-w/2,y=-h/2;
+      legs(w,h,9);box(x+3,y+5,8,w-6,h-7,10,'#b7956c');
+      box(x+2,y+1,16,w-4,5,23,'#caa679');
+      panel(x+6,y+6.05,20,w-12,15,'#e3c795',{material:'fabric'});
+      frontTexture(x+6,y+6.1,20,w-12,15,{x:x+6,y:y-10,width:w-12,height:15});
+      box(x+6,y+9,18,w-12,h-15,4,'#e4c694','fabric');
+      topTexture(x+6,y+9,22,w-12,h-15,{x:x+6,y:-10,width:w-12,height:23});
+      for(const xx of [x,w/2-3]){
+        box(xx,y+10,9,3,h-12,16,'#c3a272');
+        box(xx-1,y+9,25,5,h-10,3,'#c3a272');
+      }
+      break;
+    }
+    case 'sofa':case 'sectional':case 'recliner':{
+      const arm=type==='sofa'?11:9,seat=14,back=35,sectional=type==='sectional';
       legs(w,h,6);box(-w/2,-h/2,5,w,h,seat-5,'#9fac8b','fabric');
       box(-w/2,-h/2,seat,w,8,back-seat,'#a0b18b','fabric');
       box(-w/2,-h/2+7,seat,arm,h-7,10,'#a7b891','fabric');
       box(w/2-arm,-h/2+7,seat,arm,h-7,10,'#a7b891','fabric');
-      const count=w>100?3:1,sw=(w-arm*2-3)/count;
+      const count=type==='sofa'?2:sectional?3:1,sw=(w-arm*2-3)/count;
       for(let i=0;i<count;i++)box(-w/2+arm+1+i*sw,-h/2+9,seat,sw-1,h-11,4,'#c0cbaa','fabric');
       for(let i=0;i<count;i++)box(-w/2+4+i*(w-8)/count,-h/2-1,seat+8,(w-8)/count-1,7,11,'#b0c098','fabric');
       if(sectional){box(w/2-41,0,6,40,h*.72,10,'#9fac8b','fabric');box(w/2-39,0,16,36,h*.72,4,'#b9c8a2','fabric');}
-      if(w>75){box(-w/2+arm+8,-h/2+12,seat+4,17,13,4,'#e4d0a5','fabric');box(w/2-arm-26,-h/2+13,seat+4,16,12,4,'#e9ddc0','fabric');}
-      if(type==='recliner')box(-w/2+arm,h/2-3,7,w-arm*2,13,7,'#afbf99','fabric');
+      if(w>75){box(-w/2+arm+8,-h/2+12,seat+4,17,18,4,type==='sofa'?'#e5cd98':'#e9d9b3','fabric');box(w/2-arm-26,-h/2+13,seat+4,17,17,4,type==='sofa'?'#eee4cc':'#d1b295','fabric');}
       break;
     }
     case 'ottoman':legs(w,h,5);box(-w/2,-h/2,4,w,h,11,'#aa9072','fabric');box(-w/2-1,-h/2-1,15,w+2,h+2,5,'#c7b08c','fabric');wire([p(-5,0,20.1),p(5,0,20.1)],'#a89274',.8);break;
@@ -68,6 +167,7 @@ function buildFurnitureGeometry(type,w,h){
       for(const x of [-w/2+3,w/2-3])leg(x,-h/2+3,z,21);
       box(-w/2+1,-h/2+1,z+9,w-2,4,15,W);panel(-w/2+5,-h/2+5.1,z+12,w-10,9,'#e1c89e',{material:'fabric'});
       top(-w/2+3,-h/2+3,z+4.1,w-6,h-6,'#e3c795',{material:'fabric'});
+      frontTexture(-w/2+5,-h/2+5.2,z+12,w-10,9,{x:-w/2+6,y:-h/2-12,width:w-12,height:12});
       if(type==='barStool')box(-w/2+4,h/2-6,9,w-8,2,2,W);
       break;
     }
@@ -84,7 +184,12 @@ function buildFurnitureGeometry(type,w,h){
         wire([p(-w*.32,0,0),p(w*.28,0,z),p(w*.32,0,0)],'#8b9b7a',3);wire([p(w*.32,0,0),p(-w*.28,0,z),p(-w*.32,0,0)],'#8b9b7a',3);
         cylinder(0,0,z,w/2,h/2,3,'#becda4','fabric');box(-w*.3,-3,z+3,13,7,5,'#dfdac1','metal');
       }else{
-        legs(w,h,z);if(round)cylinder(0,0,z,w/2,h/2,4,'#d6b58a','wood');else box(-w/2,-h/2,z,w,h,4,'#d6b58a','wood');
+        if(round){
+          // Rectangle-corner supports sit OUTSIDE an oval. Inset all four
+          // supports underneath the ellipse and overlap its underside slightly.
+          for(const xx of [-w*.29,w*.29])for(const yy of [-h*.27,h*.27])leg(xx,yy,0,z+.6);
+          cylinder(0,0,z,w/2,h/2,4,'#d6b58a','wood',24,{part:'tabletop'});
+        }else{legs(w,h,z);box(-w/2,-h/2,z,w,h,4,'#d6b58a','wood',{part:'tabletop'});}
         if(type==='bench')for(const yy of [-h/6,h/6])wire([p(-w/2+3,yy,z+4.1),p(w/2-3,yy,z+4.1)],'#ac8b63',.8);
         else wire([p(-w*.31,-h*.18,z+4.1),p(w*.22,-h*.18,z+4.1)],'#b3956b',.8);
       }
@@ -99,14 +204,26 @@ function buildFurnitureGeometry(type,w,h){
         box(-22,-h/2+4,z+11,44,4,32,W);panel(-18,-h/2+8.05,z+15,36,24,G,{material:'glass'});wire([p(-12,-h/2+8.2,z+18),p(10,-h/2+8.2,z+35)],'#edf5e8',1.2);
       }else if(['table','coffeeTable','bar'].includes(type)){book(-w*.25,-h*.22,z+4);cup(w*.22,h*.14,z+4);}
       if(type==='diningTable')for(const xx of [-w*.28,w*.28]){cylinder(xx,0,z+4.1,10,8,.5,C,'ceramic',20);cylinder(xx,0,z+4.7,7,5.5,.1,'#e0dfc6','ceramic',20);}
+      // Reuse the approved tabletop drawing, including its grain and props.
+      // The crop is bound to the physical top, not swapped when facing changes.
+      if(['sideTable','bar','entryTable','bench'].includes(type)){
+        const back=-h/2+(type==='bench'?-5:2),bottom=h/2-(type==='bench'?18:16);
+        topTexture(-w/2,-h/2,z+4.1,w,h,{x:-w/2,y:back,width:w,height:bottom-back});
+      }
       break;
     }
     case 'cabinet':case 'nightstand':case 'tvStand':case 'dresser':case 'wardrobe':case 'pantry':case 'upperCabinet':case 'bathroomCabinet':case 'filingCabinet':case 'bookcase':case 'shelf':{
-      const tall=['wardrobe','pantry','shelf','bookcase'].includes(type),z=tall?53:type==='filingCabinet'?43:25;
+      const tall=['wardrobe','pantry','shelf','bookcase'].includes(type),z=type==='shelf'?65:tall?53:type==='filingCabinet'?43:25;
       if(['shelf','bookcase'].includes(type)){
         legs(w,h,5);box(-w/2,-h/2,5,w,3,z,W);box(-w/2,-h/2,5,4,h,z,W);box(w/2-4,-h/2,5,4,h,z,W);
-        for(let row=0;row<3;row++){const sz=6+row*(z/3);box(-w/2,-h/2,sz,w,h,3,W);for(let i=0;i<Math.floor((w-12)/8);i++)box(-w/2+7+i*8,0,sz+3,5.5,h/2-2,z/3-5,['#a0b294','#c6af88','#9fb4aa','#b8977e'][(i+row)%4],'fabric');}
+        for(let row=0;row<3;row++){
+          const sz=6+row*(z/3);box(-w/2,-h/2,sz,w,h,3,W);
+          if(type==='bookcase')for(let i=0;i<Math.floor((w-12)/8);i++)box(-w/2+7+i*8,0,sz+3,5.5,h/2-2,z/3-5,['#a0b294','#c6af88','#9fb4aa','#b8977e'][(i+row)%4],'fabric',{part:'book'});
+        }
         box(-w/2-1,-h/2-1,z+5,w+2,h+2,4,'#d9bb90');
+        const sourceTop=type==='shelf'?-h/2-36:-h/2-19;
+        frontTexture(-w/2+4,h/2+.1,8,w-8,z-5,{x:-w/2+4,y:sourceTop,width:w-8,height:h/2-6-sourceTop});
+        topTexture(-w/2-1,-h/2-1,z+9.1,w+2,h+2,{x:-w/2,y:-h/2-(type==='shelf'?50:31),width:w,height:13});
       }else{
         const sourceTop=type==='wardrobe'||type==='pantry'?-h/2-25:type==='upperCabinet'?-h/2-12:type==='filingCabinet'?-h/2-20: type==='cabinet'||type==='nightstand'?-h/2+3:-h/2-4;
         solidCase(z,sourceTop,h/2-3);
@@ -135,9 +252,13 @@ function buildFurnitureGeometry(type,w,h){
     case 'stove':case 'fridge':case 'dishwasher':case 'washer':case 'dryer':case 'microwave':case 'printer':{
       const fridge=type==='fridge',micro=type==='microwave',printer=type==='printer',z=fridge?64:micro?23:printer?17:36;
       box(-w/2,-h/2,2,w,h,z,'#b6c5ad','metal');
-      const sourceTop=fridge?-h/2-30:micro?-h/2-7:printer?-h/2-7:-h/2-17;
+      const sourceTop=fridge?-h/2-30:micro?-h/2-7:printer?-h/2-7:type==='stove'?-7:-h/2-17;
       frontTexture(-w/2,h/2,2,w,z,{x:-w/2,y:sourceTop,width:w,height:h/2-sourceTop});
       if(type==='stove')for(const xx of [-w*.25,w*.25])for(const yy of [-h*.25,h*.25]){cylinder(xx,yy,z+2.1,7,6,.4,'#78836c','metal',16);cylinder(xx,yy,z+2.6,4,3,.1,'#b9c4aa','metal',16);}
+      if(!printer){
+        const crop=fridge?[-h/2-44,14]:type==='stove'?[-h/2-14,32]:micro?[-h/2-10,8]:[-h/2-20,type==='dishwasher'?10:11];
+        topTexture(-w/2,-h/2,z+2.9,w,h,{x:-w/2,y:crop[0],width:w,height:crop[1]});
+      }
       if(printer){box(-w*.32,-h/2+2,z,w*.64,3,18,'#d1d8bd','metal');panel(-w*.26,-h/2+5.1,z+2,w*.52,15,'#f4ecd6',{material:'paper'});}
       break;
     }
@@ -156,7 +277,7 @@ function buildFurnitureGeometry(type,w,h){
     }
     case 'plant':case 'fern':{
       cylinder(0,0,0,10,9,14,'#c7a478','wood',20);cylinder(0,0,13,12,11,2,'#dfc39b','wood',20);cylinder(0,0,15,9,8,.5,'#867d55','soil',16);
-      const count=type==='fern'?12:8,reach=type==='fern'?18:21;
+      const count=type==='fern'?10:7,reach=type==='fern'?18:21;
       for(let i=0;i<count;i++){
         const a=i*Math.PI*2/count,xx=Math.cos(a)*reach,yy=Math.sin(a)*reach*.8,zz=20+(i%3)*4;
         const leaf=(t,side)=>{const bulge=Math.sin(t*Math.PI)*5*side;return p(xx*t-Math.sin(a)*bulge,yy*t+Math.cos(a)*bulge,17+(zz-17)*t+Math.sin(t*Math.PI)*7);};
@@ -173,7 +294,7 @@ function buildFurnitureGeometry(type,w,h){
       cylinder(0,0,54,11,8,.5,'#f0dba9','fabric',24);break;
     }
     case 'rug':{
-      top(-w/2,-h/2,.1,w,h,'#b6c293',{material:'fabric'});wire([p(-w/2+6,-h/2+6,.2),p(w/2-6,-h/2+6,.2),p(w/2-6,h/2-6,.2),p(-w/2+6,h/2-6,.2),p(-w/2+6,-h/2+6,.2)],'#dce0b7',1.6);
+      top(-w/2,-h/2,.1,w,h,'#b6c293',{material:'fabric'});topTexture(-w/2,-h/2,.15,w,h,{x:-w/2,y:-h/2,width:w,height:h});
       for(const side of [-1,1])for(let yy=-h/2+8;yy<h/2-5;yy+=8)wire([p(side*w/2,yy,.1),p(side*(w/2+4),yy,.1)],'#b6c293',1);break;
     }
     case 'books':book(-w/2,-h/2,0,w,h);book(-w/2+2,-h/2+1,4,w-3,h-2);break;
@@ -222,6 +343,11 @@ function buildFurnitureGeometry(type,w,h){
     }
     default:return null;
   }
+  // Preserve the approved shallow top in the FRONT view with a camera
+  // projection. The physical footprint stays intact in every direction.
+  const depths={shelf:13,bookcase:13,cabinet:19,nightstand:15,tvStand:13,wardrobe:13,dresser:13,pantry:13,upperCabinet:13,bathroomCabinet:13,filingCabinet:8,fridge:14,washer:11,dryer:11,dishwasher:10,microwave:8,printer:14};
+  const depthScale=(depths[type]??h)/h;
+  Object.defineProperty(surfaces,'projection',{value:Object.freeze({depthScale,anchorY:(1-depthScale)*h/2})});
   return surfaces;
 }
 
@@ -233,7 +359,7 @@ export function furnitureGeometry(type,w,h){
 }
 
 export function furnitureGeometryBounds(surfaces,item={}){
-  const points=surfaces.flatMap(s=>s.points.map(q=>projectFurniturePoint(q,furnitureAngle(item),item.flipped)));
+  const points=surfaces.flatMap(s=>s.points.map(q=>projectFurniturePoint(q,furnitureAngle(item),item.flipped,surfaces.projection)));
   const minX=Math.min(...points.map(q=>q.x)),maxX=Math.max(...points.map(q=>q.x));
   const minY=Math.min(...points.map(q=>q.y)),maxY=Math.max(...points.map(q=>q.y));
   return {x:minX-4,y:minY-4,width:maxX-minX+8,height:maxY-minY+10};

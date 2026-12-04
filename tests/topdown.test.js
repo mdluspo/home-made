@@ -7,8 +7,33 @@ import {fileURLToPath} from 'node:url';
 import {CATALOG,initialHome,normalizePlan,rectangleFromPoints} from '../src/model.js';
 
 const bundle=await build({entryPoints:[fileURLToPath(new URL('../src/TopDown.jsx',import.meta.url))],bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'shared-react',setup(build){build.onResolve({filter:/^react$/},()=>({path:new URL('../node_modules/react/index.js',import.meta.url).href,external:true}));}}]});
-const {TopDownRoom,TopDownFurniture,TopDownCharacter}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const {TopDownRoom,TopDownWallOverlay,TopDownFurniture,TopDownCharacter}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 const render=(Component,props)=>renderToStaticMarkup(React.createElement('svg',null,React.createElement(Component,props)));
+
+test('the final wall overlay includes the exact wall faces, caps, doors and windows, not just its rim',()=>{
+  const home=normalizePlan({...initialHome(),boundary:rectangleFromPoints({x:100,y:150},{x:700,y:500}),wallColor:'#d9e1cb',openings:[{id:'d',type:'door',x:400,y:150,angle:0,open:false},{id:'w',type:'window',x:700,y:350,angle:90}],stairs:[{id:'s',x:300,y:300,kind:'straight',scale:1,rotation:0}]});
+  const room=render(TopDownRoom,{home}),overlay=render(TopDownWallOverlay,{home});
+  assert.match(overlay,/class="topdown-wall-overlay" pointer-events="none"/);
+  for(const cls of ['wall-face','continuous-wall-rim','wall-silhouette']){
+    const shape=markup=>markup.match(new RegExp(`class="${cls}" d="([^"]+)"`))[1];
+    assert.equal(shape(overlay),shape(room),cls);
+  }
+  assert.match(overlay,/class="wall-faces" fill="#d9e1cb"/);
+  assert.match(overlay,/class="joined-wall-cap"/);
+  assert.match(overlay,/class="topdown-opening topdown-door"/);
+  assert.match(overlay,/class="topdown-opening topdown-window side-opening"/);
+  assert.doesNotMatch(overlay,/class="topdown-floor"|class="wall-contact-shadows"|class="stair-object|class="level-titles"|sprite-/);
+});
+
+test('a floor-only pass leaves all architecture for the final overlay, above stairs as well',()=>{
+  const home=normalizePlan({...initialHome(),boundary:rectangleFromPoints({x:100,y:150},{x:700,y:500}),stairs:[{id:'s',x:300,y:300,kind:'straight',scale:1,rotation:0}]});
+  const floor=render(TopDownRoom,{home,showArchitecture:false,showLabels:false});
+  assert.match(floor,/class="topdown-floor"/);
+  assert.match(floor,/class="stair-object"/);
+  assert.doesNotMatch(floor,/class="topdown-walls"|class="wall-face"|class="topdown-opening/);
+  const room=render(TopDownRoom,{home});
+  assert.ok(room.indexOf('class="stair-object"')<room.indexOf('class="topdown-walls"'));
+});
 
 test('decorate retains both paired door leaves and swings them oppositely without rotating their verticals',()=>{
   for(const angle of [0,25,90]){
@@ -118,12 +143,20 @@ test('built-in furniture uses three-quarter overhead art with visible fronts and
 });
 
 test('all furniture renders finite raised views in every rotation and mirror direction',()=>{
-  for(const {type} of CATALOG.filter(c=>c.type!=='fence'))for(const rotation of [45,90,135,180,225,270,315])for(const flipped of [false,true]){
+  for(const {type} of CATALOG.filter(c=>c.type!=='fence'))for(const rotation of [0,90,180,270])for(const flipped of [false,true]){
     const finish={wood:'walnut',fabric:'blue'};
     const markup=render(TopDownFurniture,{type,item:{type,rotation,flipped,finish},finish});
     assert.match(markup,new RegExp(`data-view-angle="${rotation}"`),type);
     assert.match(markup,/furniture-volume/);
     assert.doesNotMatch(markup,/NaN|Infinity|undefined|<image/,type);
+  }
+});
+
+test('Shelf is empty in both its solid and illustrated front while Bookcase keeps its books',()=>{
+  for(const rotation of [0,90,180,270]){
+    const shelf=render(TopDownFurniture,{type:'shelf',item:{type:'shelf',rotation}}),bookcase=render(TopDownFurniture,{type:'bookcase',item:{type:'bookcase',rotation}});
+    assert.doesNotMatch(shelf,/data-furniture-part="book"|#9eaf94|#d5bf91|#8fa89e|#baa08a/);
+    assert.match(bookcase,/data-furniture-part="book"/);
   }
 });
 

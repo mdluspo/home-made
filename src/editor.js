@@ -4,6 +4,7 @@ import {objectFloorLevel} from './floors.js';
 import {reorderObjects} from './layers.js';
 import {dividerControls,dividerPolylines,withDividerPoints} from './dividers.js';
 import {fenceBounds,fenceWorldPoints} from './fences.js';
+import {furnitureAngle} from './furnitureGeometry.js';
 
 export const emptySelection=()=>({boundary:false,sections:[],walls:[],items:[],openings:[],stairs:[]});
 export const selectionCount=s=>Number(s.boundary)+(s.sections?.length||0)+s.walls.length+s.items.length+s.openings.length+(s.stairs?.length||0);
@@ -17,8 +18,8 @@ export function transformFurniture(home,ids,action){
   return {...home,items:home.items.map(i=>{
     if(!chosen.has(i.id))return i;
     if(action==='flip')return {...i,flipped:!i.flipped};
-    const angle=((i.rotation||0)%360+360)%360;
-    const next=action==='rotateBack'?(Math.ceil((angle-.001)/45)-1)*45:(Math.floor((angle+.001)/45)+1)*45;
+    const angle=Math.round(furnitureAngle(i)/90)*90;
+    const next=angle+(action==='rotateBack'?-90:90);
     return {...i,rotation:(next+360)%360};
   })};
 }
@@ -59,7 +60,7 @@ export function selectionBounds(home,s,mode='build'){
   }
   for(const i of home.items)if(s.items.includes(i.id)){
     const meta=CATALOG.find(c=>c.type===i.type)||home.custom?.find(c=>c.id===i.type),w=(meta?.w||100)*.5,h=(meta?.h||100)*.35;
-    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?{x:-w/2,y:-h/2,width:w,height:h}:furnitureVisualBounds(i.type,i),angle=(i.rotation||0)*Math.PI/180;
+    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?{x:-w/2,y:-h/2,width:w,height:h}:furnitureVisualBounds(i.type,i),angle=furnitureAngle(i)*Math.PI/180;
     for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]])points.push({x:i.x+(x*Math.cos(angle)-y*Math.sin(angle))*i.scale,y:i.y+(x*Math.sin(angle)+y*Math.cos(angle))*i.scale});
   }
   if(!points.length)return null;

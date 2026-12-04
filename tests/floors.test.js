@@ -42,6 +42,21 @@ test('stack registration aligns floor origins and keeps floor contents isolated'
   assert.ok(activeMarkup.indexOf('class="stair-arrival"')<activeMarkup.indexOf('class="topdown-walls"'),'arrival details belong below upper-floor walls');
   assert.match(activeMarkup,/class="floor-details" clip-path="url\(/);
 });
+
+test('complete walls render above every object on both the active and previous floors',()=>{
+  const home=complex(2),markup=render(FloorStack,{home,level:2});
+  const activeAt=markup.indexOf('class="active-floor"'),belowAt=markup.indexOf('class="adjacent-floor adjacent-below"');
+  for(const floor of [markup.slice(belowAt,activeAt),markup.slice(activeAt)]){
+    const overlay=floor.indexOf('class="topdown-wall-overlay"');
+    assert.ok(overlay>floor.lastIndexOf('class="topdown-furniture'), 'walls must stay above furniture, including lower-floor references');
+    assert.ok(overlay>floor.lastIndexOf('class="stair-object'), 'stairs cannot cover the wall pass');
+    assert.match(floor.slice(overlay),/class="wall-face"/);
+    assert.equal((floor.match(/class="topdown-walls"/g)||[]).length,1,'one final architecture pass, not a rim-only duplicate');
+  }
+  const external=render(FloorStack,{home,level:1,externalObjects:true});
+  assert.match(external,/class="topdown-floor"/);
+  assert.doesNotMatch(external,/class="topdown-walls"|class="topdown-wall-overlay"/,'the editor supplies its final overlay after external objects');
+});
 test('blueprint overview only mounts four floors in its current sheet',()=>{
   const markup=render(FloorOverview,{home:complex(20),activeLevel:1});
   assert.equal((markup.match(/class="floor-plan"/g)||[]).length,4);

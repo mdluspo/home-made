@@ -60,7 +60,7 @@ test('a fence keeps all clicked corners, removes double-click duplicates and tra
   const moved=moveSelection(home,selection,{x:20,y:30});
   assert.deepEqual(fenceWorldPoints(moved.items[0]),[{x:170,y:180},{x:370,y:180},{x:370,y:330}]);
   const rotated=transformFurniture(home,[fence.id],'rotate');
-  assert.equal(rotated.items[0].rotation,45);assert.deepEqual(rotated.items[0].points,fence.points);
+  assert.equal(rotated.items[0].rotation,90);assert.deepEqual(rotated.items[0].points,fence.points);
   assert.equal(deleteSelection(home,selection).items.length,0);
   const flipped={...fence,rotation:90,flipped:true,scale:2},p=fenceWorldPoints(flipped)[1];
   assert.ok(Math.abs(p.x-150)<1e-6&&Math.abs(p.y+250)<1e-6);

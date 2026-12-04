@@ -10,7 +10,7 @@ export const CATALOG = [
   { type: 'sofa', name: 'Sofa', category: 'Furniture', color: '#a9b68c', tag: 'A soft place to land', w: 180, h: 140 },
   { type: 'chair', name: 'Chair', category: 'Furniture', color: '#d6a374', tag: 'Just one more chapter', w: 95, h: 110 },
   { type: 'table', name: 'Table', category: 'Furniture', color: '#c39b70', tag: 'Made for slow mornings', w: 140, h: 100 },
-  { type: 'shelf', name: 'Shelf', category: 'Furniture', color: '#bc966f', tag: 'Room for your favorites', w: 125, h: 190 },
+  { type: 'shelf', name: 'Shelf', category: 'Furniture', color: '#bc966f', tag: 'Empty shelves for your own things', w: 125, h: 190 },
   { type: 'bed', name: 'Bed', category: 'Bedroom', color: '#d5b484', tag: 'Five more minutes', w: 180, h: 160 },
   { type: 'cabinet', name: 'Cabinet', category: 'Furniture', color: '#b99168', tag: 'Hide away little things', w: 150, h: 110 },
   { type: 'plant', name: 'Plant', category: 'Plants', color: '#85955e', tag: 'A little growing company', w: 85, h: 135 },
@@ -73,7 +73,7 @@ export const furnitureFootprint=type=>FOOTPRINTS[type]||[70,70];
 const FURNITURE_RISE={fence:28,sofa:20,chair:18,table:14,shelf:52,bed:14,cabinet:18,plant:22,fern:15,lamp:44,rug:0,art:14,books:4,kettle:12,stove:16,fridge:46,nightstand:14,mirror:44,coffeeTable:12,tvStand:16,ottoman:12,bench:12,television:34,diningChair:16,barStool:18,kitchenIsland:16,dishwasher:24,microwave:12,wardrobe:40,dresser:16,vanity:44,desk:14,officeChair:25,toilet:22,sink:12,bathtub:10,shower:32,washer:24,dryer:24,coatRack:38,shoeRack:12,sectional:22,recliner:20,sideTable:14,fireplace:35,diningTable:15,bar:14,pantry:40,upperCabinet:28,coffeeCart:28,bunkBed:42,crib:16,hamper:19,bookcase:35,filingCabinet:32,printer:27,bathroomCabinet:18,towelRack:15,trashBin:19,ironingBoard:14,entryTable:14};
 export function furnitureVisualBounds(type,item={}){
   const [w,h]=furnitureFootprint(type),rise=FURNITURE_RISE[type]||0,extra=type==='lamp'?7:4;
-  if(furnitureAngle(item)!==0){const mesh=furnitureGeometry(type,w,h);if(mesh)return furnitureGeometryBounds(mesh,item);}
+  const mesh=furnitureGeometry(type,w,h);if(mesh)return furnitureGeometryBounds(mesh,item);
   return {x:-w/2-extra,y:-h/2-rise-3,width:w+extra*2,height:h+rise+11};
 }
 export const makeId = () => globalThis.crypto.randomUUID();
@@ -424,7 +424,7 @@ export function canMove(point, home) {
   return !home.items.some(item=>{
     if(item.type==='fence'){const ps=fenceWorldPoints(item);return ps.some((p,i)=>i>0&&distanceToSegment(point,ps[i-1],p)<16);}
     if(!['sofa','chair','table','shelf','bed','cabinet','fridge','stove','nightstand'].includes(item.type))return false;
-    const [w,h]=furnitureFootprint(item.type),angle=-(item.rotation||0)*Math.PI/180,dx=point.x-item.x,dy=point.y-item.y;
+    const [w,h]=furnitureFootprint(item.type),angle=-furnitureAngle(item)*Math.PI/180,dx=point.x-item.x,dy=point.y-item.y;
     return Math.abs(dx*Math.cos(angle)-dy*Math.sin(angle))<w*item.scale/2+5&&Math.abs(dx*Math.sin(angle)+dy*Math.cos(angle))<h*item.scale/2+5;
   });
 }

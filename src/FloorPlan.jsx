@@ -10,6 +10,7 @@ import { combineDoorPairs, combineNearbyWindows, decorateWallEdges, roomOpenings
 import {dividerControls,dividerPath,dividerPolylines,withDividerPoints} from './dividers.js';
 import {exteriorSegments} from './architecture.js';
 import {Fence} from './Fence.jsx';
+import {furnitureAngle} from './furnitureGeometry.js';
 
 const linePath = points => points.length ? 'M' + points.map(p => `${p.x},${p.y}`).join(' L') : '';
 
@@ -60,7 +61,7 @@ export function findRooms(home) {
 export function PlanFurniture({item:i,home,onPointerDown}){
   if(i.type==='fence')return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rotation||0}) scale(${i.scale||1})`} onPointerDown={e=>onPointerDown?.(e,i)}><g transform={`scale(${i.flipped?-1:1} 1)`}><Fence item={i} plan/></g></g>;
   const meta=CATALOG.find(c=>c.type===i.type)||home.custom?.find(c=>c.id===i.type),w=(meta?.w||100)*i.scale*.5,h=(meta?.h||100)*i.scale*.35;
-  return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rotation||0})`} onPointerDown={e=>onPointerDown?.(e,i)}>
+  return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${furnitureAngle(i)})`} onPointerDown={e=>onPointerDown?.(e,i)}>
     <rect x={-w/2} y={-h/2} width={w} height={h} rx="5" fill="transparent" stroke="#86a66f" strokeWidth="1.6" strokeDasharray="4 3"/>
     <text y="3" textAnchor="middle" fontSize="9" fill="#76955f" pointerEvents="none">{meta?.name||'Sticker'}</text>
   </g>;
