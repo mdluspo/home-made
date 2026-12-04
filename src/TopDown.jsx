@@ -1,7 +1,7 @@
 import React,{useId,useMemo} from 'react';
 import {Character} from './Art.jsx';
 import { floorOutlines, furnitureFootprint, furnitureVisualBounds } from './model.js';
-import {buildRoomWalls,openingOccluders,wallGeometryPath} from './roomWalls.js';
+import {buildRoomWalls,openingOccluders,wallBackgroundGeometry,wallGeometryPath} from './roomWalls.js';
 import {LevelLabels} from './LevelLabels.jsx';
 import {StairObject} from './Stairs.jsx';
 import {gameCursor} from './cursors.js';
@@ -138,9 +138,10 @@ function RoomOpening({opening:o,height,onDoor,mask,leafMask,portalClip}){
   </g>;
 }
 
-export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=true,showArchitecture=true,architectureOnly=false,floorVoids=[],children}){
+export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=true,showArchitecture=true,architectureOnly=false,wallLayer='all',floorVoids=[],children}){
   const maskId=`room-opening-depth-${useId().replace(/:/g,'')}`;
   const mesh=useMemo(()=>buildRoomWalls(home),[home.boundary,home.outlines,home.holes,home.walls,home.openings,home.sections]);
+  const backWalls=useMemo(()=>wallLayer==='all'?'':wallGeometryPath(wallBackgroundGeometry(mesh)),[mesh,wallLayer]);
   // buildRoomWalls already normalizes adjacent windows into one span. Reusing
   // that list here keeps the decorated pane identical to the floor-plan cutout.
   const openings=useMemo(()=>showArchitecture?mesh.openings.map(o=>({...o,occlusion:wallGeometryPath(openingOccluders(mesh,o)),leafOcclusion:wallGeometryPath(openingOccluders(mesh,o,{leaf:true})),pairedLeafOcclusions:o.doorSpan>42?[-1,1].map(side=>wallGeometryPath(openingOccluders(mesh,o,{leaf:true,hingeAlong:side*o.doorSpan/2,leafLength:-side*o.doorSpan/2,swing:-side*70}))):[]})):[],[mesh,showArchitecture]);
@@ -149,6 +150,7 @@ export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=
   const floor={oak:'#d8b98c',birch:'#e9d5ae',tile:'#bdc9ad',rose:'#c3a092'}[home.floor];
   return <g className={architectureOnly?'topdown-wall-overlay':'topdown-room'} pointerEvents={architectureOnly?'none':undefined} strokeLinecap="round" strokeLinejoin="round">
     <defs>
+      {showArchitecture&&wallLayer!=='all'&&<clipPath id={`${maskId}-wall-layer`} clipPathUnits="userSpaceOnUse"><path className="wall-layer-region" d={`${wallLayer==='front'?'M-1000000-1000000H1000000V1000000H-1000000Z ':''}${backWalls}`} clipRule="evenodd"/></clipPath>}
       <linearGradient id={`${maskId}-wall-wash`} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#fff9e4" stopOpacity=".3"/><stop offset=".35" stopColor="#fff9e4" stopOpacity="0"/><stop offset="1" stopColor="#526347" stopOpacity=".13"/></linearGradient>
       <filter id={`${maskId}-wall-contact`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2"/></filter>
       <clipPath id={`${maskId}-floor-shadow`}><path d={outline} clipRule="evenodd"/></clipPath>
@@ -170,7 +172,7 @@ export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=
     {children&&<g className="floor-details" clipPath={`url(#${maskId}-floor-details)`}>{children}</g>}
     {showStairs&&(home.stairs||[]).map(s=><StairObject key={s.id} stair={s} decorated onPointerDown={onStairDown}/>)}
     </>}
-    {showArchitecture&&<><g className="topdown-walls" pointerEvents="none">
+    {showArchitecture&&<g className="wall-architecture" data-wall-layer={wallLayer} clipPath={wallLayer==='all'?undefined:`url(#${maskId}-wall-layer)`}><g className="topdown-walls" pointerEvents="none">
       <g className="wall-faces" fill={home.wallColor} stroke="none">
         <path className="wall-face" d={wallGeometryPath(mesh.faces)} fillRule="evenodd"/>
         <path className="wall-face-shading" d={wallGeometryPath(mesh.faces)} fill={`url(#${maskId}-wall-wash)`} fillRule="evenodd"/>
@@ -181,16 +183,16 @@ export function TopDownRoom({home,onDoor,onStairDown,showLabels=true,showStairs=
       </g>
       <path className="wall-silhouette" d={wallGeometryPath(mesh.silhouette)} fill="none" stroke="#748164" strokeWidth="1.6"/>
     </g>
-    {[...openings].sort((a,b)=>a.y-b.y).map(o=>{const id=`${maskId}-${openings.indexOf(o)}`;return <g key={o.id} className="depth-sorted-opening" data-plan-depth={o.y}><RoomOpening opening={o} height={o.height} onDoor={onDoor} mask={`url(#${id})`} leafMask={`url(#${id}-leaf)`} portalClip={`url(#${id}-portal)`}/></g>;})}</>}
+    {[...openings].sort((a,b)=>a.y-b.y).map(o=>{const id=`${maskId}-${openings.indexOf(o)}`;return <g key={o.id} className="depth-sorted-opening" data-plan-depth={o.y}><RoomOpening opening={o} height={o.height} onDoor={onDoor} mask={`url(#${id})`} leafMask={`url(#${id}-leaf)`} portalClip={`url(#${id}-portal)`}/></g>;})}</g>}
     {!architectureOnly&&showLabels&&<LevelLabels home={home} raised/>}
   </g>;
 }
 
-// The final content pass includes the COMPLETE architecture, not just its rim.
-// Reuse the room renderer so window/door cutouts, faces and caps cannot diverge.
-// It never redraws the floor or captures clicks intended for objects beneath it.
+// Only foreground architecture paints after decorations. The complementary
+// back-wall pass lives below them, so wall art stays visible and selectable.
+// Both passes reuse the exact same faces, caps, cutouts and openings.
 export function TopDownWallOverlay({home}){
-  return <TopDownRoom home={home} architectureOnly showLabels={false} showStairs={false}/>;
+  return <TopDownRoom home={home} architectureOnly wallLayer="front" showLabels={false} showStairs={false}/>;
 }
 
 // RPG-style three-quarter overhead art: axes stay square to the room, while

@@ -10,10 +10,15 @@ const bundle=await build({entryPoints:[fileURLToPath(new URL('../src/TopDown.jsx
 const {TopDownRoom,TopDownWallOverlay,TopDownFurniture,TopDownCharacter}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 const render=(Component,props)=>renderToStaticMarkup(React.createElement('svg',null,React.createElement(Component,props)));
 
-test('the final wall overlay includes the exact wall faces, caps, doors and windows, not just its rim',()=>{
+test('back and front wall passes share exact faces, caps, doors and windows with complementary clips',()=>{
   const home=normalizePlan({...initialHome(),boundary:rectangleFromPoints({x:100,y:150},{x:700,y:500}),wallColor:'#d9e1cb',openings:[{id:'d',type:'door',x:400,y:150,angle:0,open:false},{id:'w',type:'window',x:700,y:350,angle:90}],stairs:[{id:'s',x:300,y:300,kind:'straight',scale:1,rotation:0}]});
   const room=render(TopDownRoom,{home}),overlay=render(TopDownWallOverlay,{home});
   assert.match(overlay,/class="topdown-wall-overlay" pointer-events="none"/);
+  const back=render(TopDownRoom,{home,wallLayer:'back'});
+  assert.match(back,/data-wall-layer="back" clip-path="url\(/);
+  assert.match(overlay,/data-wall-layer="front" clip-path="url\(/);
+  const region=markup=>markup.match(/class="wall-layer-region" d="([^"]*)"/)[1];
+  assert.equal(region(overlay),'M-1000000-1000000H1000000V1000000H-1000000Z '+region(back),'foreground excludes exactly the back-wall region');
   for(const cls of ['wall-face','continuous-wall-rim','wall-silhouette']){
     const shape=markup=>markup.match(new RegExp(`class="${cls}" d="([^"]+)"`))[1];
     assert.equal(shape(overlay),shape(room),cls);
@@ -25,7 +30,7 @@ test('the final wall overlay includes the exact wall faces, caps, doors and wind
   assert.doesNotMatch(overlay,/class="topdown-floor"|class="wall-contact-shadows"|class="stair-object|class="level-titles"|sprite-/);
 });
 
-test('a floor-only pass leaves all architecture for the final overlay, above stairs as well',()=>{
+test('a floor-only pass remains available without any architecture',()=>{
   const home=normalizePlan({...initialHome(),boundary:rectangleFromPoints({x:100,y:150},{x:700,y:500}),stairs:[{id:'s',x:300,y:300,kind:'straight',scale:1,rotation:0}]});
   const floor=render(TopDownRoom,{home,showArchitecture:false,showLabels:false});
   assert.match(floor,/class="topdown-floor"/);

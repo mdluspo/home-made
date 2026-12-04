@@ -61,12 +61,12 @@ export function FloorStack({home,level,onDoor,onStairDown,externalObjects=false,
   return <g className="stacked-floors" data-active-level={active.level}>
     {below&&<g className="adjacent-floor adjacent-below" data-level={adjacent.level} opacity=".45" pointerEvents="none" transform={`translate(${adjacentOffset.x} ${adjacentOffset.y})`} filter={`url(#${fogId})`}>
       <defs><filter id={fogId} x="-10%" y="-20%" width="120%" height="140%"><feColorMatrix type="matrix" values=".6 .15 .05 0 .08 .1 .65 .08 0 .1 .1 .2 .45 0 .06 0 0 0 1 0"/><feGaussianBlur stdDeviation=".8"/></filter></defs>
-      <TopDownRoom home={neighbor} showLabels={false} showStairs={false} showArchitecture={false}/>
+      <TopDownRoom home={neighbor} showLabels={false} showStairs={false} wallLayer="back"/>
       {objects(neighbor)}
       <TopDownWallOverlay home={neighbor}/>
     </g>}
     <g className="active-floor" data-level={active.level}>
-      <TopDownRoom home={data} floorVoids={voids} onDoor={onDoor} showStairs={false} showLabels={showLabels} showArchitecture={false}>
+      <TopDownRoom home={data} floorVoids={voids} onDoor={onDoor} showStairs={false} showLabels={showLabels} wallLayer="back">
         {arrivals.map(s=><StairArrival key={s.id} stair={{...s,x:s.x+adjacentOffset.x,y:s.y+adjacentOffset.y}} fromLevel={adjacent.level}/>)}
       </TopDownRoom>
       {!externalObjects&&objects(data,true)}

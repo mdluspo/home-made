@@ -1,5 +1,5 @@
-// Decorations share one paint order. Architecture is deliberately not part of
-// this list: even the lowest decoration stays above walls, windows and doors.
+// Decorations share one paint order between the back-wall and front-wall
+// architecture passes; changing an object's layer never reorders the walls.
 export function orderedObjects(home,{useLayers=true}={}){
   const objects=[...(home.stairs||[]).map(object=>({kind:'stair',object})),...home.items.map(object=>({kind:'item',object}))];
   if(!useLayers)return objects.sort((a,b)=>a.object.id.localeCompare(b.object.id));

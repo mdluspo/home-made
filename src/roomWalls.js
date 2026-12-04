@@ -609,6 +609,30 @@ export function buildRoomWalls(home){
   const faces=faceSurfaces.length?snapped(clipping.union(...faceSurfaces.map(s=>s.geometry))):[];
   return {edges:planEdges,projectedEdges:edges,openings,surfaces:visible,silhouette,rim,faces};
 }
+
+// Exterior contours face the room on their right. Runs travelling screen-right
+// are the back walls: their raised faces sit behind wall art and furniture.
+// Keep the complete projected volume (including doorway/window holes) here;
+// this is a paint-order region, not new architecture or an opening cutout.
+export function wallBackgroundGeometry(mesh){
+  const back=[],front=[];
+  for(const edge of mesh.projectedEdges){
+    (edge.exterior&&edge.b.x-edge.a.x>EPS?back:front).push(edge);
+  }
+  const volumes=edges=>wallSurfaces(edges).map(surface=>surface.original);
+  const rear=volumes(back);
+  if(!rear.length)return [];
+  // Include the architecture's outline strokes, not only its filled solid.
+  // Otherwise half a back-wall outline would still paint over a wall sticker.
+  const padded=geometry=>clipping.union(geometry,...geometry.flatMap(poly=>poly.flatMap(ring=>ring.slice(1).flatMap(([x,y],i)=>{
+    const a={x:ring[i][0],y:ring[i][1]},b={x,y};
+    return Math.hypot(b.x-a.x,b.y-a.y)>EPS?[strip({a,b,thickness:4})]:[];
+  }))));
+  const background=padded(clipping.union(...rear)),foreground=volumes(front);
+  // Nearer side/divider/front returns still win at shared corners, even when a
+  // shallow room makes their projected solid overlap its back wall.
+  return snapped(foreground.length?clipping.difference(background,padded(clipping.union(...foreground))):background);
+}
 export function wallGeometryPath(geometry){
   return geometry.flatMap(poly=>poly.map(ring=>'M'+ring.map(([x,y])=>`${x},${y}`).join(' L')+' Z')).join(' ');
 }

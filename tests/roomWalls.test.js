@@ -1,11 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialHome,normalizePlan,pointInPolygon,rectangleFromPoints,distanceToSegment} from '../src/model.js';
-import {buildRoomWalls,combineDoorPairs,openingOccluders,wallGeometryPath} from '../src/roomWalls.js';
+import {buildRoomWalls,combineDoorPairs,openingOccluders,wallBackgroundGeometry,wallGeometryPath} from '../src/roomWalls.js';
 
 const rectangle=(a,b)=>rectangleFromPoints(a,b);
 const contains=(geometry,p)=>geometry.some(poly=>pointInPolygon(p,poly[0].map(([x,y])=>({x,y})))&&!poly.slice(1).some(r=>pointInPolygon(p,r.map(([x,y])=>({x,y})))));
 const homeWith=walls=>normalizePlan({...initialHome(),boundary:rectangle({x:100,y:100},{x:700,y:500}),walls});
+
+test('back-wall paint regions include faces, caps and openings but never the front or side walls',()=>{
+  const home=homeWith([]);
+  home.openings=[{id:'window',type:'window',x:400,y:100,angle:0}];
+  const mesh=buildRoomWalls(home),before=JSON.stringify(mesh),back=wallBackgroundGeometry(mesh);
+  for(const p of [{x:250,y:65},{x:250,y:30},{x:400,y:65},{x:250,y:107}])assert.ok(contains(back,p),'back faces, caps, window and outline strokes belong below decorations');
+  for(const p of [{x:100,y:200},{x:700,y:200},{x:400,y:500},{x:400,y:300}])assert.equal(contains(back,p),false,'side/front walls and the floor are not back-wall regions');
+  assert.equal(JSON.stringify(mesh),before,'layering never changes the wall mesh or its cutouts');
+});
+
+test('sloped and stepped back walls use their own contours rather than a horizontal scene-wide band',()=>{
+  const home=normalizePlan({...initialHome(),boundary:[{x:100,y:180},{x:400,y:100},{x:700,y:180},{x:700,y:500},{x:100,y:500}]});
+  const back=wallBackgroundGeometry(buildRoomWalls(home));
+  for(const p of [{x:250,y:110},{x:550,y:110}])assert.ok(contains(back,p));
+  for(const p of [{x:400,y:300},{x:100,y:300},{x:550,y:180}])assert.equal(contains(back,p),false);
+  const stepped=normalizePlan({...initialHome(),sections:[{id:'left',points:rectangle({x:100,y:100},{x:400,y:500})},{id:'right',points:rectangle({x:400,y:180},{x:700,y:500})}]});
+  const region=wallBackgroundGeometry(buildRoomWalls(stepped));
+  assert.ok(contains(region,{x:250,y:60}));assert.ok(contains(region,{x:550,y:140}));
+  assert.equal(contains(region,{x:550,y:60}),false,'each raised back wall follows its actual plan position');
+});
 
 test('an already paired doorway keeps its full cutout and both IDs on subsequent rendering passes',()=>{
   const home=homeWith([]);

@@ -43,19 +43,23 @@ test('stack registration aligns floor origins and keeps floor contents isolated'
   assert.match(activeMarkup,/class="floor-details" clip-path="url\(/);
 });
 
-test('complete walls render above every object on both the active and previous floors',()=>{
+test('back walls render below decorations and front walls above on the active and previous floors',()=>{
   const home=complex(2),markup=render(FloorStack,{home,level:2});
   const activeAt=markup.indexOf('class="active-floor"'),belowAt=markup.indexOf('class="adjacent-floor adjacent-below"');
   for(const floor of [markup.slice(belowAt,activeAt),markup.slice(activeAt)]){
     const overlay=floor.indexOf('class="topdown-wall-overlay"');
-    assert.ok(overlay>floor.lastIndexOf('class="topdown-furniture'), 'walls must stay above furniture, including lower-floor references');
-    assert.ok(overlay>floor.lastIndexOf('class="stair-object'), 'stairs cannot cover the wall pass');
+    const back=floor.indexOf('data-wall-layer="back"');
+    assert.ok(back>=0&&back<floor.indexOf('class="topdown-furniture'),'back walls belong below furniture, including lower-floor references');
+    assert.ok(overlay>floor.lastIndexOf('class="topdown-furniture'), 'front walls must stay above furniture');
+    assert.ok(overlay>floor.lastIndexOf('class="stair-object'), 'stairs cannot cover the front wall pass');
+    assert.match(floor.slice(overlay),/data-wall-layer="front"/);
     assert.match(floor.slice(overlay),/class="wall-face"/);
-    assert.equal((floor.match(/class="topdown-walls"/g)||[]).length,1,'one final architecture pass, not a rim-only duplicate');
+    assert.equal((floor.match(/class="topdown-walls"/g)||[]).length,2,'complementary back/front architecture passes');
   }
   const external=render(FloorStack,{home,level:1,externalObjects:true});
   assert.match(external,/class="topdown-floor"/);
-  assert.doesNotMatch(external,/class="topdown-walls"|class="topdown-wall-overlay"/,'the editor supplies its final overlay after external objects');
+  assert.match(external,/data-wall-layer="back"/,'the base supplies the back wall before external decorations');
+  assert.doesNotMatch(external,/class="topdown-wall-overlay"|data-wall-layer="front"/,'the editor supplies the front wall after external decorations');
 });
 test('blueprint overview only mounts four floors in its current sheet',()=>{
   const markup=render(FloorOverview,{home:complex(20),activeLevel:1});
