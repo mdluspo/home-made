@@ -8,6 +8,7 @@ import projectShare from './api/project-share.js';
 
 try{loadEnvFile();}catch(error){if(error.code!=='ENOENT')throw error;}
 const app=express(),production=process.argv.includes('--production')||process.env.NODE_ENV==='production';
+app.locals.projectShareDevelopment=!production;
 app.use(express.json({limit:'6mb'}));
 app.all('/api/background-removal',backgroundRemoval);
 app.all('/api/project-share',projectShare);

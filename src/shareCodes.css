@@ -1,0 +1,7 @@
+.share-code-field{min-width:0;text-align:left}
+.share-code-field>label{display:block;margin-bottom:8px;font-size:11px;font-weight:500;color:#637253}
+.share-code-field input.project-code-input{display:block;width:100%;margin:0;border:1px solid #acb79b;border-radius:5px;background:#fffdf3;padding:12px;font-family:ui-monospace,Consolas,monospace;font-size:17px;letter-spacing:.13em;color:#526344;outline:none}
+.share-code-field input.project-code-input:focus-visible{border-color:#7d9467;box-shadow:0 0 0 3px #9bb48122}
+.share-code-field input.project-code-input::placeholder{font-size:14px;opacity:.55;letter-spacing:.1em}
+.share-code-field>small{display:block;margin-top:7px;font-size:10px;font-weight:400;line-height:1.6;color:#89927b}
+.share-code-field input:disabled{opacity:.6}

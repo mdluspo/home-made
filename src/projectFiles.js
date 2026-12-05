@@ -1,11 +1,26 @@
 import {initialHome,migrateHome,normalizePlan,validateHome} from './model.js';
 import {linkFloorBlueprints} from './floors.js';
-import {MAX_PROJECT_BYTES,projectBlobId,projectBlobUrl} from '../projectSharing.js';
+import {MAX_PROJECT_BYTES,PROJECT_SHARE_CODE,newProjectShareCode,projectBlobId,projectBlobUrl,projectShareCode,projectSharePath} from '../projectSharing.js';
 
 export {MAX_PROJECT_BYTES};
 export const MAX_SHARE_LENGTH=64000;
-const INLINE_LINK_LENGTH=8000;
 const sharingError=(message,code)=>Object.assign(new Error(message),{code});
+let browserProtection;
+async function prepareSharingProtection(signal){
+  browserProtection ||= import('botid/client/core').then(({initBotId})=>{
+    initBotId({protect:[{path:'/api/project-share',method:'POST',advancedOptions:{checkLevel:'basic'}}]});
+  }).catch(error=>{browserProtection=null;throw error;});
+  await browserProtection;signal?.throwIfAborted();
+}
+async function abortableFetch(url,options){
+  const {signal}=options;signal.throwIfAborted();
+  // BotID may still be preparing its invisible challenge before native fetch
+  // begins. Keep closing the dialog and timeouts effective during that wait.
+  let abort;
+  const aborted=new Promise((_,reject)=>{abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});});
+  try{return await Promise.race([fetch(url,options),aborted]);}
+  finally{signal.removeEventListener('abort',abort);}
+}
 export const normalizeProjectHome=home=>linkFloorBlueprints(normalizePlan(migrateHome(home)));
 export function readProjectFile(value){
   const home=value?.home||value;
@@ -26,36 +41,28 @@ export async function getProjectSharingStatus({signal}={}){
   try{
     const response=await fetch('/api/project-share',{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000),cache:'no-store'});
     if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))return {configured:false,unavailable:true};
-    return {configured:(await response.json()).configured===true};
+    const value=await response.json();
+    return {configured:value.configured===true,protection:value.protection};
   }catch(error){if(signal?.aborted)throw error;return {configured:false,unavailable:true};}
 }
-export async function createProjectLink(home,access='view',base=location.href,{password='',signal,onProgress=()=>{}}={}){
+export async function createProjectLink(home,access='view',base=location.href,{signal,onProgress=()=>{}}={}){
   signal?.throwIfAborted();onProgress('Preparing snapshot...');
   const source=JSON.stringify({version:1,access:access==='edit'?'edit':'view',home:readProjectFile(home)});
   const snapshot=new Blob([source],{type:'application/json'});
   if(snapshot.size>MAX_PROJECT_BYTES)throw new Error('This project exceeds the 24 MB sharing limit. Download a project file to keep the full project.');
-  const bytes=new Uint8Array(await new Response(new Blob([source]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
-  let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-  const encoded=btoa(binary).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-  const url=new URL(base);url.search='';url.hash='project='+encoded;
-  signal?.throwIfAborted();
-  if(url.href.length<=INLINE_LINK_LENGTH)return url.href;
-
+  const url=new URL(base);url.search='';url.hash='';
   const sharing=await getProjectSharingStatus({signal});
-  // Do not break previously supported inline shares when storage is offline
-  // or has not been connected. Only new hosted shares use the shorter cutoff.
-  if(!sharing.configured&&url.href.length<=MAX_SHARE_LENGTH)return url.href;
   if(sharing.unavailable)throw new Error('The sharing service could not be reached. Check your connection and that the latest site deployment includes shared storage support. You can still download a project file.');
-  if(!sharing.configured)throw sharingError('Image sharing is not set up on this site yet. Connect a public Vercel Blob store, add BLOB_READ_WRITE_TOKEN and PROJECT_SHARING_PASSWORD, then redeploy. You can still download a project file.','SHARE_NOT_CONFIGURED');
-  if(!password)throw sharingError('Enter the publishing password to upload this snapshot. People opening the link will not need it.','SHARE_PASSWORD_REQUIRED');
+  if(!sharing.configured)throw sharingError('Short project links need shared storage. Connect a public Vercel Blob store with BLOB_READ_WRITE_TOKEN, then redeploy. You can still download a project file.','SHARE_NOT_CONFIGURED');
+  if(sharing.protection==='botid'){onProgress('Preparing secure sharing...');await prepareSharingProtection(signal);}
   onProgress('Connecting to shared storage...');
-  const pathname='projects/'+crypto.randomUUID()+'.json';
+  const pathname=projectSharePath(newProjectShareCode());
   let response;
   try{
-    response=await fetch('/api/project-share',{
-      method:'POST',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000),
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+btoa(String.fromCharCode(...new TextEncoder().encode(password)))},
-      body:JSON.stringify({pathname}),
+    response=await abortableFetch('/api/project-share',{
+      method:'POST',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(30000)]):AbortSignal.timeout(30000),
+      headers:{'Content-Type':'application/json','X-Home-Made-Share':'1'},
+      body:JSON.stringify({pathname,size:snapshot.size}),
     });
   }catch(error){if(signal?.aborted)throw error;throw new Error('Could not connect to shared storage. Check your connection and try again.');}
   let result;try{result=await response.json();}catch{throw new Error('Shared storage returned an unexpected response. Try again after redeploying the site.');}
@@ -68,8 +75,10 @@ export async function createProjectLink(home,access='view',base=location.href,{p
       access:'public',token:result.clientToken,contentType:'application/json',multipart:true,abortSignal:signal,
       onUploadProgress:({percentage})=>onProgress(`Uploading snapshot... ${Math.round(percentage)}%`),
     });
-    url.hash='shared='+projectBlobId(blob.url);
-  }catch(error){if(signal?.aborted)throw error;throw new Error('The snapshot upload could not finish. Check your connection and that the Blob store uses Public access, then try again.');}
+    projectBlobId(blob.url);
+    if(blob.pathname!==pathname)throw new Error('The uploaded snapshot path does not match.');
+    url.hash='s='+projectShareCode(pathname);
+  }catch(error){if(signal?.aborted)throw error;throw new Error('The snapshot upload could not finish. Check your connection and Public Blob access, then try again to create a fresh code.');}
   return url.href;
 }
 async function readLimitedJSON(stream){
@@ -79,15 +88,26 @@ async function readLimitedJSON(stream){
   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
   return JSON.parse(await new Blob(chunks).text());
 }
+async function resolveShortProject(code,signal){
+  const pathname=projectSharePath(code);
+  const response=await fetch('/api/project-share?id='+encodeURIComponent(code),{signal,cache:'no-store'});
+  if(response.status===404)throw sharingError('This shared project has been removed. Ask its owner for a new link.','SHARE_REMOVED');
+  if(!response.ok)throw new Error('The shared project could not be resolved.');
+  const result=await response.json();
+  projectBlobId(result?.url);
+  if(new URL(result.url).pathname!=='/'+pathname)throw new Error('The shared project address does not match.');
+  return result.url;
+}
 export async function readProjectLink(hash){
   const params=new URLSearchParams(hash.replace(/^#/, ''));
-  const encoded=params.get('project');
-  if(!params.has('shared')&&!encoded)return null;
+  const encoded=params.get('project'),short=params.has('s');
+  if(!short&&!params.has('shared')&&!encoded)return null;
   let value;
-  if(params.has('shared')){
-    const url=projectBlobUrl(params.get('shared'));
+  if(short||params.has('shared')){
+    if(short)projectSharePath(params.get('s'));
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),60000);
     try{
+      const url=short?await resolveShortProject(params.get('s'),controller.signal):projectBlobUrl(params.get('shared'));
       const response=await fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store'});
       if(response.status===404)throw sharingError('This shared project has been removed. Ask its owner for a new link.','SHARE_REMOVED');
       if(!response.ok||!response.headers.get('content-type')?.includes('application/json')||Number(response.headers.get('content-length'))>MAX_PROJECT_BYTES)throw new Error('Invalid project response.');
@@ -103,4 +123,9 @@ export async function readProjectLink(hash){
   }
   if(value?.version!==1||!['edit','view'].includes(value.access))throw new Error('This project link uses an unsupported format.');
   return {home:readProjectFile(value.home),access:value.access};
+}
+export async function readProjectCode(value){
+  const code=String(value||'').trim();
+  if(!PROJECT_SHARE_CODE.test(code))throw new Error('Enter the 8-character project code. Capitalization matters.');
+  return readProjectLink('#s='+code);
 }

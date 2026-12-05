@@ -10,7 +10,7 @@ import {dividerControls,dividerPath,dividerPolylines,withDividerPoints} from './
 import {exteriorSegments} from './architecture.js';
 import {Fence} from './Fence.jsx';
 import {furnitureAngle} from './furnitureGeometry.js';
-import {furniturePlan} from './furniturePlan.js';
+import {furniturePlan,furniturePlanBounds} from './furniturePlan.js';
 import {PLAN_GRID_STEP,PLAN_GRID_GUIDE_STEP,PLAN_GRID_MAJOR_STEP} from './planGrid.js';
 
 const linePath = points => points.length ? 'M' + points.map(p => `${p.x},${p.y}`).join(' L') : '';
@@ -89,10 +89,11 @@ export function PlanFurniture({item:i,home,onPointerDown}){
       <path className="plan-furniture-footprint" d={plan.silhouette} fill="transparent" fillRule="evenodd" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="all"/>
     </g>
   </g>;
-  const meta=CATALOG.find(c=>c.type===i.type)||home.custom?.find(c=>c.id===i.type),w=(meta?.w||100)*i.scale*.5,h=(meta?.h||100)*i.scale*.35;
-  return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${furnitureAngle(i)})`} onPointerDown={e=>onPointerDown?.(e,i)}>
-    <rect x={-w/2} y={-h/2} width={w} height={h} rx="5" fill="transparent" stroke="#86a66f" strokeWidth="1.6" strokeDasharray="4 3"/>
-    <text y="3" textAnchor="middle" fontSize="9" fill="#76955f" pointerEvents="none">{meta?.name||'Sticker'}</text>
+  const meta=builtin||home.custom?.find(c=>c.id===i.type),bounds=furniturePlanBounds(i.type,i);
+  return <g className="plan-furniture plan-sticker" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${furnitureAngle(i)}) scale(${i.scale||1})`} onPointerDown={e=>onPointerDown?.(e,i)}>
+    <title>{meta?.name||'Sticker'} — image bounds at its saved position</title>
+    <rect {...bounds} rx="5" fill="transparent" stroke="#86a66f" strokeWidth="1.6" strokeDasharray="4 3" vectorEffect="non-scaling-stroke"/>
+    <text x={bounds.x+bounds.width/2} y={bounds.y+bounds.height/2+3} textAnchor="middle" fontSize="9" fill="#76955f" pointerEvents="none">{meta?.name||'Sticker'}</text>
   </g>;
 }
 

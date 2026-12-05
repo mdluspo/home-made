@@ -29,6 +29,9 @@ export function furniturePlan(type){
 }
 
 export function furniturePlanBounds(type,item={}){
-  const bounds=furniturePlan(type)?.bounds;
-  return bounds&&item.flipped?{...bounds,x:-bounds.x-bounds.width}:bounds;
+  // Stickers have no physical mesh. Their marker still needs the exact image
+  // canvas used by Decorate, not dimensions guessed from catalogue thumbnails.
+  const [width,height]=furnitureFootprint(type);
+  const bounds=furniturePlan(type)?.bounds||{x:-width/2,y:-height/2,width,height};
+  return item.flipped?{...bounds,x:-bounds.x-bounds.width}:bounds;
 }

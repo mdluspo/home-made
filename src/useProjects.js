@@ -3,7 +3,7 @@ import {initialHome,normalizePlan} from './model.js';
 import {linkFloorBlueprints} from './floors.js';
 import {recordHistory,travelHistory} from './history.js';
 import {projectStorage as storage} from './projectStorage.js';
-import {makeProject,readProjectLink,usernameId} from './projectFiles.js';
+import {makeProject,readProjectCode,readProjectLink,usernameId} from './projectFiles.js';
 import {toggleDoors} from './doors.js';
 
 export function useProjects(notify){
@@ -33,7 +33,7 @@ export function useProjects(notify){
     window.addEventListener('hashchange',acceptLink);return()=>window.removeEventListener('hashchange',acceptLink);
   },[profile?.id]);
   useEffect(()=>{const warn=e=>{if(pending.current||saveFailed.current){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[]);
-  const login=async username=>{
+  const login=async(username,projectCode='')=>{
     setLoggingIn(true);setLoginError('');
     try{
       const id=usernameId(username),saved=await storage.get('profiles',id);
@@ -52,7 +52,8 @@ export function useProjects(notify){
         }catch{/* Existing project files can also be opened manually. */}
       }
       let shared;
-      try{shared=await readProjectLink(location.hash);}catch(error){notifyRef.current(error.message);}
+      if(String(projectCode).trim())shared=await readProjectCode(projectCode);
+      else try{shared=await readProjectLink(location.hash);}catch(error){notifyRef.current(error.message);}
       if(shared){const imported=makeProject(id,shared.home,shared.access);await storage.put('projects',imported);owned=[imported,...owned];display(imported);const url=new URL(location.href);url.hash='';window.history.replaceState({},'',url);}
       else display(null);
       setProjects(owned);setProfile(next);setStatus('Saved');
@@ -77,9 +78,17 @@ export function useProjects(notify){
   const undo=useCallback(()=>travel('undo'),[persist]),redo=useCallback(()=>travel('redo'),[persist]);
   const waitForSave=async()=>{await queue.current;if(saveFailed.current)throw new Error('Download this project before leaving. Your last changes could not be saved on this device.');};
   const createProject=async home=>{await waitForSave();const next=makeProject(profileRef.current.id,home);await storage.put('projects',next);setProjects(ps=>[next,...ps]);display(next);setStatus('Saved');return next;};
+  const openProjectCode=async code=>{
+    await waitForSave();
+    const owner=profileRef.current?.id;if(!owner)throw new Error('Choose your local username before opening a project code.');
+    const shared=await readProjectCode(code);
+    if(profileRef.current?.id!==owner)throw new Error('Choose your local username again to open this project.');
+    const next=makeProject(owner,shared.home,shared.access);await storage.put('projects',next);
+    setProjects(ps=>[next,...ps]);display(next);setStatus('Saved');return next;
+  };
   const openProject=async(id,access)=>{await waitForSave();const next=await storage.get('projects',id);if(!next||next.owner!==profileRef.current.id)throw new Error('This project could not be found.');display({...next,access:next.access==='view'?'view':access==='view'?'view':'edit'});};
   const closeProject=async()=>{await waitForSave();display(null);setProjects(await list(profileRef.current.id));};
   const updateProfile=async details=>{const old=profileRef.current;const next={...old,name:String(details.name||old.name).trim().slice(0,24),color:/^#[0-9a-f]{6}$/i.test(details.color)?details.color:old.color,face:['smile','sleepy','surprised','plain'].includes(details.face)?details.face:old.face,accessory:['none','sprout','bow','hat'].includes(details.accessory)?details.accessory:old.accessory};await storage.put('profiles',next);profileRef.current=next;setProfile(next);return next;};
   const logout=async()=>{try{await waitForSave();display(null);setProfile(null);profileRef.current=null;setProjects([]);setLoginError('');}catch(error){notifyRef.current(error.message);}};
-  return {profile,projects,project,home,projectId:project?.id,role:project?.access==='view'?'viewer':'owner',history,commit,undo,redo,toggleDoor,login,logout,loggingIn,loginError,needsLogin:!profile,status,createProject,openProject,closeProject,updateProfile};
+  return {profile,projects,project,home,projectId:project?.id,role:project?.access==='view'?'viewer':'owner',history,commit,undo,redo,toggleDoor,login,logout,loggingIn,loginError,needsLogin:!profile,status,createProject,openProjectCode,openProject,closeProject,updateProfile};
 }

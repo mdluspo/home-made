@@ -12,6 +12,7 @@
   "dependencies": {
     "@imgly/background-removal": "1.7.0",
     "@vercel/blob": "2.9.0",
+    "botid": "1.5.14",
     "express": "^5.1.0",
     "lucide-react": "^0.468.0",
     "onnxruntime-web": "1.21.0",
