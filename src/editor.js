@@ -1,11 +1,12 @@
-import { CATALOG, distanceToSegment, extendDivider, floorOutlines, furnitureVisualBounds, getSections, normalizePlan, PLAN_UNIT, pointInPolygon, snapSection, withFloorOrigins } from './model.js';
+import { CATALOG, distanceToSegment, floorOutlines, furnitureVisualBounds, getSections, normalizePlan, PLAN_UNIT, pointInPolygon, snapSection, withFloorOrigins } from './model.js';
 import {stairBounds} from './stairs.js';
 import {linkFloorBlueprints,objectFloorLevel} from './floors.js';
 import {reorderObjects} from './layers.js';
-import {dividerControls,dividerPolylines,withDividerPoints} from './dividers.js';
+import {dividerControls,dividerPoints,dividerPolylines,withDividerPoints} from './dividers.js';
 import {fenceBounds,fenceWorldPoints} from './fences.js';
 import {furnitureAngle} from './furnitureGeometry.js';
 import {furniturePlanBounds} from './furniturePlan.js';
+import {snapPlanCoordinate,snapPlanPoint} from './planGrid.js';
 
 export const emptySelection=()=>({boundary:false,sections:[],walls:[],items:[],openings:[],stairs:[]});
 export const selectionCount=s=>Number(s.boundary)+(s.sections?.length||0)+s.walls.length+s.items.length+s.openings.length+(s.stairs?.length||0);
@@ -95,7 +96,37 @@ if(s.boundary)return {...home,boundary:home.boundary.map(p=>shifted(p,delta)),se
     return wall?shifted(o,delta):o;
   })};
 }
-export function moveVertex(home,wallId,index,target){
+function moveDividerOpenings(openings,wall,edited){
+  const before=dividerPoints(wall),after=dividerPoints(edited);
+  const lengths=points=>points.slice(1).map((p,i)=>Math.hypot(p.x-points[i].x,p.y-points[i].y));
+  const oldLengths=lengths(before),newLengths=lengths(after);
+  const oldTotal=oldLengths.reduce((a,b)=>a+b,0),newTotal=newLengths.reduce((a,b)=>a+b,0);
+  if(!oldTotal||!newTotal)return openings;
+  return openings.map(opening=>{
+    let offset=0,position=null;
+    for(let i=0;i<oldLengths.length;i++){
+      const a=before[i],b=before[i+1],length=oldLengths[i];
+      if(length&&distanceToSegment(opening,a,b)<1&&Math.abs(Math.sin(Math.atan2(b.y-a.y,b.x-a.x)-(opening.angle||0)*Math.PI/180))<.15){
+        const t=Math.max(0,Math.min(1,((opening.x-a.x)*(b.x-a.x)+(opening.y-a.y)*(b.y-a.y))/length**2));
+        position=(offset+t*length)/oldTotal;break;
+      }
+      offset+=length;
+    }
+    if(position===null)return opening;
+    let remaining=position*newTotal;
+    for(let i=0;i<newLengths.length;i++){
+      const length=newLengths[i];
+      if(remaining>length&&i<newLengths.length-1){remaining-=length;continue;}
+      if(!length)continue;
+      const a=after[i],b=after[i+1],t=Math.max(0,Math.min(1,remaining/length));
+      let angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
+      if(Math.cos((angle-(opening.angle||0))*Math.PI/180)<0)angle+=angle>0?-180:180;
+      return {...opening,x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y),angle};
+    }
+    return opening;
+  });
+}
+export function moveVertex(home,wallId,index,target,{snap=true,straighten=false,tolerance=6}={}){
   home=linkFloorBlueprints(withFloorOrigins(home));
   const sectionId=wallId.startsWith('section:')?wallId.slice(8):null;
   const selected=home.walls.find(w=>w.id===wallId);
@@ -104,16 +135,26 @@ export function moveVertex(home,wallId,index,target){
   if(!original)return home;
   if(!sectionId&&wallId!=='boundary'){
     home=detachJoins(home,[wallId]);
-    let constrained={...target};
-    const wall=home.walls.find(w=>w.id===wallId),points=wall.curved?dividerControls(wall):wall.points;
-    if(index===0||index===points.length-1){
-      const draft=withDividerPoints(wall,points.map((p,i)=>i===index?constrained:p));
-      if(wall.curved)draft.curveMode='three-point';
-      constrained=extendDivider(home,draft,{indices:[index]}).points[index];
+    const wall=home.walls.find(w=>w.id===wallId),points=(wall.curved?dividerControls(wall):wall.points).map(p=>({...p}));
+    let constrained=snap&&(index===0||index===points.length-1)?snapPlanPoint(target):{...target};
+    if(snap&&(index===0||index===points.length-1)){
+      if(!wall.curved){
+        const anchor=points[index===0?points.length-1:0],gridAnchor=snapPlanPoint(anchor),dx=Math.abs(target.x-anchor.x),dy=Math.abs(target.y-anchor.y);
+        const closeX=constrained.x===gridAnchor.x||dx<=tolerance,closeY=constrained.y===gridAnchor.y||dy<=tolerance;
+        // Straightening wins over a neighboring corner's magnet. Shift locks
+        // an axis at any distance; Alt skips both axis and connection snaps.
+        if(straighten||closeX||closeY){
+          const axis=closeX&&!closeY?'x':closeY&&!closeX?'y':dx<=dy?'x':'y',line=snapPlanCoordinate(anchor[axis]);
+          // Legacy corners and exact measurements can sit between grid lines.
+          // Put the entire straightened run on one visible line, rather than
+          // matching one off-grid end and leaving a barely sloping wall.
+          points.forEach(p=>{p[axis]=line;});constrained[axis]=line;
+        }
+      }
     }
     const edited=withDividerPoints(wall,points.map((p,i)=>i===index?constrained:p));
     if(wall.curved)edited.curveMode='three-point';
-    return {...home,walls:home.walls.map(w=>w.id===wallId?edited:w)};
+    return {...home,walls:home.walls.map(w=>w.id===wallId?edited:w),openings:moveDividerOpenings(home.openings,wall,edited)};
   }
   const replace=p=>same(p,original)?{x:target.x,y:target.y}:p;
   const sections=getSections(home).map(s=>({...s,points:(!sectionId||s.id===sectionId)?s.points.map(replace):s.points}));

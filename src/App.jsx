@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Armchair, ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Coffee, Copy, DoorOpen, Download, Expand, Eye, FlipHorizontal2, Flower2, Grid2X2, Hammer, Hand, Heart, House, ImagePlus, Layers, Leaf as LeafIcon, Lightbulb, Link, LoaderCircle, LockKeyhole, Menu, MessageCircle, Minus, Moon, MousePointer2, Move, Paintbrush, Pencil, Plus, Redo2, RotateCcw, RotateCw, Save, Search, Send, Settings2, ShieldCheck, Sparkles, Sprout, Square, Sun, Trash2, Undo2, Upload, Users, Wallpaper, Wind, X } from 'lucide-react';
 import { Character, Leaf } from './Art.jsx';
-import { addDivider, addFloorSection, CATALOG, canTravel, cleanPoints, DEFAULT_BOUNDARY, distanceToSegment, floorOutlines, getSections, homeSpawn, makeId, nextFloorLevel, planArea, PLAN_UNIT, pointInPolygon, rectangleFromPoints, smoothPath } from './model.js';
+import { addDivider, addFloorSection, CATALOG, canTravel, cleanPoints, distanceToSegment, floorOutlines, getSections, homeSpawn, makeId, nextFloorLevel, planArea, PLAN_UNIT, pointInPolygon, rectangleFromPoints, smoothPath } from './model.js';
 import { Dimension, FloorPlan, FloorEdgeTargets, PlanFurniture } from './FloorPlan.jsx';
 import { Toolbox } from './Toolbox.jsx';
 import { GameIcon } from './GameIcons.jsx';
@@ -19,6 +19,7 @@ import {changeBlueprintSource,makeBlueprint} from './blueprints.js';
 import {appendTopObjects,moveObjectLayer,orderedObjects,reorderObjects} from './layers.js';
 import {StairObject} from './Stairs.jsx';
 import {LevelLabels} from './LevelLabels.jsx';
+import {snapPlanPoint} from './planGrid.js';
 import { boxFromPoints, deleteSelection, emptySelection, mergeSelection, moveSelection, moveVertex, outlineCorners, resizeOutline, selectInBox, selectionBounds, selectionCount, setPlanMeasurement, setWallThickness, transformFurniture } from './editor.js';
 import './styles.css';
 import './game.css';
@@ -250,12 +251,10 @@ export default function App({workspace,notify,toast,setToast}) {
     const fence=makeFence(points,activeLevel);if(!fence)return;
     commit(h=>appendTopObjects(h,{items:[fence]}));polygonDraft.current=[];setStroke([]);setSelected(fence.id);setSelection({...emptySelection(),items:[fence.id]});setTool('select');
   };
-  const snapPoint = (p,excludeWallId=null) => {
-    const points = [...(home.boundary.length ? home.boundary : DEFAULT_BOUNDARY), ...home.walls.filter(w=>w.id!==excludeWallId).flatMap(w => [w.points[0], w.points.at(-1)])];
-    const nearby = points.find(q => Math.hypot(q.x-p.x, q.y-p.y) < 23);
-    if(nearby)return {...nearby};
-    const wall=nearestWall(p,excludeWallId);
-    return wall.dist<13?wall.point:{ x: Math.round(p.x/10)*10, y: Math.round(p.y/10)*10 };
+  const snapPoint = p => {
+    // A nearby off-grid corner must not override the visible grid. Doors and
+    // windows use nearestWall separately so they still follow their host.
+    return snapPlanPoint(p);
   };
   const nearestWall = (p,excludeWallId=null) => {
     let best = { point: p, dist: Infinity };
@@ -400,13 +399,17 @@ export default function App({workspace,notify,toast,setToast}) {
         d.result={home:resizeOutline(d.home,d.outlineResize,target,{proportional:d.proportional||e.shiftKey,sectionId:d.sectionId,sectionIds:d.sectionIds,control:d.control})};setPreview(d.result);
       }else if(d.group){
         const delta={x:p.x-d.start.x,y:p.y-d.start.y};
+        if(mode==='build'&&!e.altKey&&d.selection.walls.length&&!d.selection.boundary&&!d.selection.sections?.length&&!d.selection.items.length&&!d.selection.stairs?.length&&!d.selection.openings.length){
+          const anchor=d.home.walls.find(w=>d.selection.walls.includes(w.id))?.points[0];
+          if(anchor){const target=snapPlanPoint({x:anchor.x+delta.x,y:anchor.y+delta.y});delta.x=target.x-anchor.x;delta.y=target.y-anchor.y;}
+        }
         d.result={home:moveSelection(d.home,d.selection,delta)};
         setPreview(d.result);
       }else if (d.wallId) {
         const rawTarget=d.vertexOffset?{x:p.x-d.vertexOffset.x,y:p.y-d.vertexOffset.y}:p;
-        const target=d.wallVertex&&!d.curveMiddle?snapPoint(rawTarget,d.wallId):d.vertexOffset||d.curveMiddle?rawTarget:snapPoint(p,d.wallId);
-        if(d.vertexOffset&&e.ctrlKey){target.x=Math.round(target.x/10)*10;target.y=Math.round(target.y/10)*10;}
-        d.result={home:moveVertex(d.home,d.wallId,d.handle,target)};setPreview(d.result);
+        const target=d.vertexOffset||d.curveMiddle?rawTarget:snapPoint(p);
+        if(d.vertexOffset&&e.ctrlKey&&!e.altKey)Object.assign(target,snapPlanPoint(target));
+        d.result={home:moveVertex(d.home,d.wallId,d.handle,target,{snap:!e.altKey,straighten:e.shiftKey,tolerance:7/zoom})};setPreview(d.result);
       } else if (d.resize) {
         d.result={ id: d.id, scale: Math.max(.2,Math.min(3, Math.hypot(p.x-d.center.x,p.y-d.center.y)/d.distance*d.scale)) };setPreview(d.result);
       } else {d.result={ id: d.id, x: p.x-d.offset.x, y:p.y-d.offset.y };setPreview(d.result);}
@@ -514,6 +517,12 @@ export default function App({workspace,notify,toast,setToast}) {
     if(e.shiftKey){toggleSelected('stairs',stair.id);return;}
     startGroupDrag(e,selection.stairs?.includes(stair.id)?selection:{...emptySelection(),stairs:[stair.id]});
   };
+  const onPlanOpeningDown=(e,o)=>{
+    if(tool!=='select')return;
+    e.stopPropagation();
+    if(e.shiftKey){toggleSelected('openings',o.id);return;}
+    setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});
+  };
   const startWallDrag = (e,wall,handle) => {
     if (e.button!==0 || mode!=='build' || !buildable) return;
     if (tool==='eraser') {e.stopPropagation();commitCanvasChange(e,h=>({...h,walls:h.walls.filter(w=>w.id!==wall.id)}));return;}
@@ -526,7 +535,7 @@ export default function App({workspace,notify,toast,setToast}) {
     const floor=floorAtPoint(home,pointFromEvent(e));if(floor)setActiveLevel(floor.level);
     e.stopPropagation();setSelected(null);
     drawing.current=null;polygonDraft.current=[];setStroke([]);
-    if(e.shiftKey){toggleSelected('walls',wall.id);return;}
+    if(e.shiftKey&&handle===undefined){toggleSelected('walls',wall.id);return;}
     setSelectedWall(wall.id);
     if(handle===undefined){startGroupDrag(e,selection.walls.includes(wall.id)&&!selection.boundary&&!selection.sections?.length?selection:{...emptySelection(),walls:[wall.id]});return;}
     setSelection({...emptySelection(),walls:[wall.id]});
@@ -874,7 +883,7 @@ export default function App({workspace,notify,toast,setToast}) {
           onDoubleClick={e=>{if(mode==='decorate'&&tool==='fence'){e.preventDefault();e.stopPropagation();finishFence();}}}
           onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';}} onDrop={e=>{e.preventDefault();const type=e.dataTransfer.getData('application/home-made');if(type)addItem(type,pointFromEvent(e));}}>
           <g ref={groupRef} transform={`translate(${camera.x+540*(1-zoom)} ${camera.y+385*(1-zoom)}) scale(${zoom}) translate(${floorShift.x} ${floorShift.y})`}>
-            {mode==='build'?<BuildPlans home={visibleHome} dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} selection={selection} onWallDown={startWallDrag} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid} onOpeningDown={(e,o)=>{if(tool!=='select')return;e.stopPropagation();if(e.shiftKey){toggleSelected('openings',o.id);return;}setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});}}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false}/>}
+            {mode==='build'?<BuildPlans home={visibleHome} showArchitecture={false} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false}/>}
             {mode==='build'&&<CanvasBlueprints home={visibleHome} selected={selectedBlueprint} interactive={tool==='select'&&buildable} onPointerDown={startBlueprintDrag}/>}
             {mode==='build'&&tool==='select'&&buildable&&!selectedBlueprint&&<FloorEdgeTargets home={visibleHome} onResize={startFloorEdgeResize}/>}
             <g className="decoration-layer">{sceneObjects.map(({kind,object:item},itemIndex)=>kind==='walls'?<TopDownInteriorWalls key={item.id} home={activeHome}/>:kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} stepsOnly={mode==='decorate'&&sceneObjects.some(({kind:otherKind,object:other},otherIndex)=>otherIndex>itemIndex&&otherKind==='stair'&&Math.hypot((other.x||0)-(item.x||0),(other.y||0)-(item.y||0))<3)} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={e=>onItemDown(e,item)}/>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${furnitureAngle(item)}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
@@ -882,6 +891,7 @@ export default function App({workspace,notify,toast,setToast}) {
                 {tool==='select'&&mode==='decorate'&&selected===item.id&&groupCount<=1&&<FurnitureSelection item={item} onResize={(e,i)=>{if(tool!=='select'||i.locked)return;e.stopPropagation();setDraggedObjects([i.id]);const p=pointFromEvent(e);dragging.current={id:i.id,resize:true,scale:i.scale,center:{x:i.x,y:i.y},distance:Math.max(1,Math.hypot(p.x-i.x,p.y-i.y))};svgRef.current.setPointerCapture(e.pointerId);}}/>}
               </g>)}</g>
 
+            {mode==='build'&&<BuildPlans home={visibleHome} architectureOnly dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} onWallDown={startWallDrag} onOpeningDown={onPlanOpeningDown} onDimensionEdit={buildable?editMeasurement:undefined}/>}
             {!!stroke.length&&<g pointerEvents="none">{tool==='fence'?<g opacity=".65"><Fence item={{points:stroke}}/>{stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r="4" fill="#fffdf1" stroke="#5d7e48"/>)}{stroke.length>1&&<Dimension a={stroke.at(-2)} b={stroke.at(-1)} live/>}</g>:['rectangle','ellipse','balcony'].includes(tool)&&stroke.length>1?<><path d={tool==='ellipse'?ellipsePath(stroke[0],stroke.at(-1)):'M'+rectangleFromPoints(stroke[0],stroke.at(-1)).map(p=>p.x+','+p.y).join(' L')+' Z'} fill="#f9fbef88" stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4"/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[0]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} live/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[2]} live/></>:<><path d={['wall','freeform','polygon'].includes(tool)?'M'+stroke.map(p=>p.x+','+p.y).join(' L'):smoothPath(stroke,tool==='boundary')} fill={['polygon','boundary'].includes(tool)?'#c1cda329':'none'} stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4" strokeLinecap="round"/>{['wall','freeform'].includes(tool)&&stroke.length>1&&<Dimension a={stroke[0]} b={stroke.at(-1)} live/>}{tool==='polygon'&&stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={i===0?6:3} fill="#f9fbef" stroke="#7c9965" strokeWidth="1.5"/>)}</>}</g>}
             {mode==='decorate'&&<TopDownWallOverlay home={activeHome} onDoor={tool==='select'||!editable?o=>workspace.toggleDoor(o.doorIds||o.id):undefined} onDoorPointerDown={onDoorDown}/>}
             {tool==='select'&&groupBounds&&groupCount>0&&!singleFurnitureSelection&&!(mode==='build'&&groupCount===1&&selection.walls.length===1)&&<g className="group-selection"><rect {...groupBounds} rx="3" fill="none" stroke="#fffdf1" strokeWidth="5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents="none"/><rect {...groupBounds} rx="3" fill="none" stroke="#5d7e48" strokeWidth="2.2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents={openingSelectionOnly?'none':'stroke'} onPointerDown={openingSelectionOnly?undefined:e=>startGroupDrag(e)}/>
@@ -915,7 +925,7 @@ export default function App({workspace,notify,toast,setToast}) {
         {!floorOverview&&<p className="canvas-touch-hint" aria-label="Canvas touch controls">Two fingers to move the view</p>}
         {mode==='build'&&tool==='select'&&selectedFloorSections.length>0&&<div className="wall-inspector floor-area-inspector" role="region" aria-label="Floor area settings"><strong>Floor area</strong><label><input type="checkbox" checked={selectedFloorSections.every(s=>s.open)} onChange={e=>{const open=e.target.checked;commit(h=>({...h,sections:h.sections.map(s=>selectedFloorSections.some(t=>t.id===s.id)?{...s,open}:s)}));}}/>Open area (no outside walls)</label><small>Keep the floor. Add wooden fences in Furnish.</small></div>}
         {mode==='build'&&selectedWallData&&tool==='select'&&<div className="wall-inspector" role="region" aria-label="Wall settings"><strong>Wall settings</strong><label>Width <input type="range" min="3" max="20" step="1" value={selectedWallData.thickness||7} onChange={e=>commit(h=>setWallThickness(h,selectedWallData.id,e.target.value))}/><span>{selectedWallData.thickness||7}</span></label><button onClick={()=>commit(h=>setWallThickness(h,selectedWallData.id,7))}>Reset default</button></div>}
-        {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag a floor edge or box corner to resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
+        {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag a floor edge or box corner to resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':selectedWallData?'Drag ends onto grid lines; Shift straightens; Alt moves freely':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
       </section>
 
       {mode!=='build'&&<LayersPanel home={activeHome} level={activeLevel} open={layersOpen} onClose={()=>setPanelOpen(false)} onPanelChange={openPanel} selectedIds={[...new Set([...selection.items,...(selection.stairs||[]),...(selected?[selected]:[])])]} onSelect={selectLayer} onMove={moveDrawerLayer} canEdit={editable} canBuild={buildable}/>}

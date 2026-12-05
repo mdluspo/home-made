@@ -3,7 +3,7 @@ import {ArrowDown,ArrowUp,ChevronUp,ChevronDown,Grid2X2,Layers,Plus,Trash2,Rotat
 import {SketchFrame} from './SketchFrame.jsx';
 import {LayersIcon} from './LayersIcon.jsx';
 import {floorDescriptors,floorHome,stairArrivals,stackLayers} from './floors.js';
-import {FloorPlan} from './FloorPlan.jsx';
+import {FloorPlan,PlanGrid} from './FloorPlan.jsx';
 import {TopDownFurniture,TopDownInteriorWalls,TopDownRoom,TopDownWallOverlay} from './TopDown.jsx';
 import {stairPolygons,STAIR_TYPES} from './stairs.js';
 import {StairArrival,StairArt,StairObject} from './Stairs.jsx';
@@ -32,16 +32,17 @@ function PlanStairReferences({arrivals}){
     {arrivals.map(({stair,fromLevel})=><g key={stair.id} data-source-level={fromLevel} data-stair-id={stair.id} transform={`translate(${stair.x} ${stair.y}) rotate(${stair.rotation||0}) scale(${stair.scale||1})`}><StairArt stair={stair}/></g>)}
   </g>;
 }
-export function BuildPlans({home,draftLevel,draft,...planProps}){
+export function BuildPlans({home,draftLevel,draft,architectureOnly=false,showArchitecture=true,...planProps}){
   const floors=useMemo(()=>floorDescriptors(home),[home]);
-  return <g className="build-plans">
+  return <g className={architectureOnly?'build-plan-architecture':'build-plans'}>
+    {!architectureOnly&&planProps.showGrid&&<PlanGrid/>}
     {floors.length?floors.map(f=>{
       const floor=floorHome(home,f),arrivals=stairArrivals(home,f.level);
       return <g key={f.level} className="build-floor-plan" data-level={f.level}>
-        <FloorPlan {...planProps} home={floor} showObjects={false} hideLevelLabels/>
-        <PlanStairReferences arrivals={arrivals}/>
+        <FloorPlan {...planProps} home={floor} showObjects={false} hideLevelLabels showGridBackdrop={false} showArchitecture={showArchitecture||architectureOnly} architectureOnly={architectureOnly}/>
+        {!architectureOnly&&<PlanStairReferences arrivals={arrivals}/>}
       </g>;
-    }):<FloorPlan {...planProps} home={home} showObjects={false} hideLevelLabels/>}
+    }):<FloorPlan {...planProps} home={home} showObjects={false} hideLevelLabels showGridBackdrop={false} showArchitecture={showArchitecture||architectureOnly} architectureOnly={architectureOnly}/>}
   </g>;
 }
 function stairVoid(stair){

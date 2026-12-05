@@ -91,7 +91,7 @@ function openingCutout(surface,opening){
   return cutout;
 }
 
-export function roomOpenings(home,edges){
+export function roomOpenings(home,edges,{space='render'}={}){
   return (home.openings||[]).map(opening=>{
     const wall=edges.reduce((best,edge,index)=>{
       const a=edge.planA||edge.a,b=edge.planB||edge.b,distance=distanceToSegment(opening,a,b);
@@ -101,15 +101,28 @@ export function roomOpenings(home,edges){
     },{distance:Infinity,score:Infinity,height:CUTAWAY_HEIGHT,thickness:12});
     if(!wall.a)return {...opening,height:wall.height,thickness:wall.thickness};
     const a=wall.planA||wall.a,b=wall.planB||wall.b,px=b.x-a.x,py=b.y-a.y;
-    const dx=wall.b.x-wall.a.x,dy=wall.b.y-wall.a.y;
+    const renderA=space==='plan'?a:wall.a,renderB=space==='plan'?b:wall.b;
+    const dx=renderB.x-renderA.x,dy=renderB.y-renderA.y;
     const length=Math.hypot(px,py);
     const rawT=((opening.x-a.x)*px+(opening.y-a.y)*py)/(px*px+py*py);
-    const edgeClearance=Math.min(21/Math.max(length,21),.5);
-    const t=Math.max(edgeClearance,Math.min(1-edgeClearance,rawT));
+    // Render edges are split at crossings, not at the ends of a doorway.
+    // Reapplying endpoint clearance to each split slid openings away from
+    // junctions, even though their saved positions already fit the wall.
+    const t=Math.max(0,Math.min(1,rawT));
     let angle=Math.atan2(dy,dx)*180/Math.PI;
     if(Math.cos((angle-(opening.angle||0))*Math.PI/180)<0)angle+=angle>0?-180:180;
-    return {...opening,x:wall.a.x+t*dx,y:wall.a.y+t*dy,angle,height:wall.height,thickness:wall.thickness,wallPosition:t,wallIndex:wall.edgeIndex,wallLength:length,wallA:a,wallB:b,renderWallA:wall.a,renderWallB:wall.b};
+    return {...opening,x:renderA.x+t*dx,y:renderA.y+t*dy,angle,height:wall.height,thickness:wall.thickness,wallPosition:t,wallIndex:wall.edgeIndex,wallLength:length,wallA:a,wallB:b,renderWallA:renderA,renderWallB:renderB};
   });
+}
+
+// Both views must merge the same saved openings, with the same spacing.
+export const mergeRoomOpenings=openings=>combineDoorPairs(combineNearbyWindows(openings,24));
+
+export function resolvedRoomOpenings(home,edges){
+  // Pair/group in physical plan space first. A projected diagonal may be
+  // longer than its source; that must not change which doors/windows join.
+  const openings=mergeRoomOpenings(roomOpenings(home,edges,{space:'plan'}));
+  return roomOpenings({openings},edges);
 }
 
 export function combineNearbyWindows(openings, gap = 18){
@@ -575,7 +588,7 @@ export function buildRoomWalls(home){
       return original.length?[{...surface,original}]:[];
     });
   }
-  const openings=combineDoorPairs(combineNearbyWindows(roomOpenings(home,edges),24));
+  const openings=resolvedRoomOpenings(home,edges);
   for(const surface of surfaces){
     surface.bounds=bounds(surface.original);
     for(const opening of openings){

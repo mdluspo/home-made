@@ -1,18 +1,35 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import { CATALOG, distanceToSegment, floorOutlines, getSections, homeSpawn, planArea, planToWorld, PLAN_UNIT, pointInHome, smoothPath } from './model.js';
 import { outlineCornerControls, outlineEdgeControls, outlineCorners } from './editor.js';
 import {gameCursor} from './cursors.js';
 import {LevelLabels} from './LevelLabels.jsx';
 import {StairObject} from './Stairs.jsx';
 import {orderedObjects} from './layers.js';
-import { combineDoorPairs, combineNearbyWindows, decorateWallEdges, roomOpenings, roomWallEdges } from './roomWalls.js';
+import { mergeRoomOpenings, roomOpenings, roomWallEdges } from './roomWalls.js';
 import {dividerControls,dividerPath,dividerPolylines,withDividerPoints} from './dividers.js';
 import {exteriorSegments} from './architecture.js';
 import {Fence} from './Fence.jsx';
 import {furnitureAngle} from './furnitureGeometry.js';
 import {furniturePlan} from './furniturePlan.js';
+import {PLAN_GRID_STEP,PLAN_GRID_MAJOR_STEP} from './planGrid.js';
 
 const linePath = points => points.length ? 'M' + points.map(p => `${p.x},${p.y}`).join(' L') : '';
+
+export function PlanGrid({outline}){
+  const id=`plan-grid-${useId().replace(/:/g,'')}`;
+  return <g className="plan-grid" pointerEvents="none">
+    <defs>
+      <pattern id={`${id}-minor`} x="0" y="0" width={PLAN_GRID_STEP} height={PLAN_GRID_STEP} patternUnits="userSpaceOnUse" patternContentUnits="userSpaceOnUse">
+        <path d={`M${PLAN_GRID_STEP} 0H0V${PLAN_GRID_STEP}`} fill="none" stroke="#bcc8ad" strokeOpacity=".25" strokeWidth=".6"/>
+      </pattern>
+      <pattern id={`${id}-major`} x="0" y="0" width={PLAN_GRID_MAJOR_STEP} height={PLAN_GRID_MAJOR_STEP} patternUnits="userSpaceOnUse" patternContentUnits="userSpaceOnUse">
+        <rect width={PLAN_GRID_MAJOR_STEP} height={PLAN_GRID_MAJOR_STEP} fill={`url(#${id}-minor)`}/>
+        <path d={`M${PLAN_GRID_MAJOR_STEP} 0H0V${PLAN_GRID_MAJOR_STEP}`} fill="none" stroke="#b4c0a5" strokeWidth=".7" strokeOpacity=".6"/>
+      </pattern>
+    </defs>
+    {outline?<path d={outline} fill={`url(#${id}-major)`} fillRule="evenodd"/>:<rect x="-4000" y="-4000" width="9000" height="9000" fill={`url(#${id}-major)`}/>}
+  </g>;
+}
 
 export function Dimension({ a, b, offset = 31, live = false, onEdit }) {
   const length = Math.hypot(b.x-a.x,b.y-a.y);
@@ -95,16 +112,16 @@ export function FloorEdgeTargets({home,onResize}){
     })}{outlineCornerControls(section.points).map(({point,control,index,cursor})=><path key={`corner-${index}`} className="floor-corner-resize-hit" d={`M${point.x},${point.y}h.01`} fill="none" stroke="transparent" strokeWidth="20" strokeLinecap="round" vectorEffect="non-scaling-stroke" pointerEvents="stroke" style={{cursor:gameCursor(cursor)}} aria-label="Resize this area diagonally" onPointerDown={e=>onResize(e,{sectionIds,control,index,level})}/>)}</g>;
   })}</g>;
 }
-export function FloorPlan({ home: savedHome, preview, selectedWall, selection, onWallDown, onBoundaryDown, onOpeningDown, onStairDown, onItemDown, onDimensionEdit, showObjects=true,showGrid,hideLevelLabels=false,dividerEditable=true }) {
+export function FloorPlan({ home: savedHome, preview, selectedWall, selection, onWallDown, onBoundaryDown, onOpeningDown, onStairDown, onItemDown, onDimensionEdit, showObjects=true,showGrid,showGridBackdrop=true,hideLevelLabels=false,dividerEditable=true,showArchitecture=true,architectureOnly=false }) {
   const home=preview?.home||savedHome;
   const boundary=preview?.wallId==='boundary'?preview.points:home.boundary;
   const walls=home.walls.map(w=>w.id===preview?.wallId?withDividerPoints(w,preview.points):w);
-  const rooms=useMemo(()=>findRooms({...home,boundary,walls}),[home.boundary,home.walls,preview]);
+  const rooms=useMemo(()=>architectureOnly?[]:findRooms({...home,boundary,walls}),[home.boundary,home.walls,preview,architectureOnly]);
   const alignedOpenings=useMemo(()=>{
     const source={...home,boundary,walls};
-    return roomOpenings(source,decorateWallEdges(roomWallEdges(source)));
-  },[home,boundary,walls]);
-  const renderedOpenings=useMemo(()=>combineDoorPairs(combineNearbyWindows(alignedOpenings)),[alignedOpenings]);
+    return showArchitecture?roomOpenings(source,roomWallEdges(source),{space:'plan'}):[];
+  },[home,boundary,walls,showArchitecture]);
+  const renderedOpenings=useMemo(()=>mergeRoomOpenings(alignedOpenings),[alignedOpenings]);
   const rings=[...floorOutlines(home),...(home.holes||[])];
   const outline=rings.map(r=>linePath(r)+' Z').join(' ');
   const exterior=exteriorSegments(home).map(e=>linePath([e.a,e.b])).join(' ');
@@ -112,13 +129,20 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
   const ellipse=sections.length===1&&sections[0].type==='ellipse';
   const dimensionRings=ellipse?[outlineCorners(boundary)]:rings;
   const editLength=(e,a,b,wallId)=>onDimensionEdit?.(e,wallId?{kind:'wall',wallId,a,b}:{kind:'outline',sectionIds:sections.map(s=>s.id),a,b});
-  return <g className="floor-plan">
-    <defs><pattern id="plan-minor-grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#bcc8ad" strokeOpacity=".25" strokeWidth=".6"/></pattern><pattern id="plan-major-grid" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="url(#plan-minor-grid)"/><path d="M50 0H0V50" fill="none" stroke="#b4c0a5" strokeWidth=".7" strokeOpacity=".6"/></pattern></defs>
-    {showGrid&&<rect x="-4000" y="-4000" width="9000" height="9000" fill="url(#plan-major-grid)" pointerEvents="none"/>}
+  return <g className={architectureOnly?'plan-architecture-overlay':'floor-plan'}>
+    {!architectureOnly&&<>
+    {showGrid&&showGridBackdrop&&<PlanGrid/>}
     {!!boundary.length&&<>
       <path data-testid="plan-floor" d={outline} fill="#fbfaf2" fillRule="evenodd" stroke="none"/>
       {sections.filter(s=>s.open).map(s=><path key={`open-${s.id}`} className="open-area-fill" d={linePath(s.points)+' Z'} fill="#e0e8ce" fillOpacity=".55" stroke="#95a880" strokeWidth="1" strokeDasharray="5 5" pointerEvents="none"/>)}
-      {showGrid&&<path d={outline} fill="url(#plan-minor-grid)" pointerEvents="none"/>}
+      {showGrid&&<PlanGrid outline={outline}/>}
+      {sections.map(section=><path key={section.id} className="plan-section-hit plan-outer-wall" data-section-id={section.id} d={linePath(section.points)+' Z'} fill="transparent" stroke="transparent" strokeWidth="18" onPointerDown={e=>onBoundaryDown(e,{kind:'body',sectionId:section.id})}/>)}
+      {dimensionRings.map((ring,ri)=>{const signed=ring.reduce((s,p,i)=>{const n=ring[(i+1)%ring.length];return s+p.x*n.y-n.x*p.y;},0);return ring.map((a,i)=>{const b=ring[(i+1)%ring.length],start=signed>=0?a:b,end=signed>=0?b:a;return ellipse&&i>1?null:<Dimension key={`${ri}-${i}`} a={start} b={end} onEdit={onDimensionEdit?e=>editLength(e,start,end):undefined}/>;});})}
+      {rooms.map((room,i)=><g className="plan-room-label" key={i} transform={`translate(${room.x} ${room.y})`} pointerEvents="none"><text textAnchor="middle" y="-4" fontSize="10" fontWeight="600" letterSpacing="2">{`ROOM ${String(i+1).padStart(2,'0')}`}</text><text textAnchor="middle" y="15" fontSize="10" opacity=".65">{room.area.toFixed(1)} m²</text></g>)}
+    </>}
+    {showObjects&&orderedObjects(home,{useLayers:false}).map(({kind,object})=>kind==='stair'?<StairObject key={object.id} stair={object} onPointerDown={onStairDown}/>:<PlanFurniture key={object.id} item={object} home={home} onPointerDown={onItemDown}/>)}
+    </>}
+    {showArchitecture&&<>
       <g className="joined-wall-network" fill="none" strokeLinejoin="round" strokeLinecap="round" pointerEvents="none">
         <g className="wall-outlines" stroke="#7e8b70">
           <path data-testid="joined-plan-walls" className="exterior-wall-outline" d={exterior} strokeWidth="12"/>
@@ -129,13 +153,9 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
           {walls.map(w=><path key={w.id} className="divider-wall-center" d={dividerPath(w)} strokeWidth={Math.max(1,Math.max(3,Number(w.thickness)||7)-4.5)}/>)}
         </g>
       </g>
-      {sections.map(section=><path key={section.id} className="plan-section-hit plan-outer-wall" data-section-id={section.id} d={linePath(section.points)+' Z'} fill="transparent" stroke="transparent" strokeWidth="18" onPointerDown={e=>onBoundaryDown(e,{kind:'body',sectionId:section.id})}/>)}
-      {dimensionRings.map((ring,ri)=>{const signed=ring.reduce((s,p,i)=>{const n=ring[(i+1)%ring.length];return s+p.x*n.y-n.x*p.y;},0);return ring.map((a,i)=>{const b=ring[(i+1)%ring.length],start=signed>=0?a:b,end=signed>=0?b:a;return ellipse&&i>1?null:<Dimension key={`${ri}-${i}`} a={start} b={end} onEdit={onDimensionEdit?e=>editLength(e,start,end):undefined}/>;});})}
-      {rooms.map((room,i)=><g className="plan-room-label" key={i} transform={`translate(${room.x} ${room.y})`} pointerEvents="none"><text textAnchor="middle" y="-4" fontSize="10" fontWeight="600" letterSpacing="2">{`ROOM ${String(i+1).padStart(2,'0')}`}</text><text textAnchor="middle" y="15" fontSize="10" opacity=".65">{room.area.toFixed(1)} m²</text></g>)}
-    </>}
     {walls.map(w=>{const d=dividerPath(w);return <g key={w.id} className="plan-divider" data-wall-id={w.id}>
       <title>{w.curved?'Curved divider — drag either end or the middle point to reshape.':'Divider — select and drag to move independently.'} Click a crossing again to select the other divider.</title>
-      <path className="divider-body-hit" d={d} fill="none" stroke="transparent" strokeWidth="22" pointerEvents="stroke" onPointerDown={e=>onWallDown(e,w)}/>
+      <path className="divider-body-hit" d={d} fill="none" stroke="transparent" strokeWidth="22" pointerEvents={onWallDown?'stroke':'none'} onPointerDown={e=>onWallDown?.(e,w)}/>
       {dividerEditable&&selectedWall===w.id&&<><path d={d} fill="none" stroke="#6e9852" strokeWidth="2" pointerEvents="none"/><Dimension a={w.points[0]} b={w.points.at(-1)} offset={24} onEdit={onDimensionEdit?e=>editLength(e,w.points[0],w.points.at(-1),w.id):undefined}/></>}
     </g>;})}
       {renderedOpenings.map(o=>{const span=o.windowSpan||o.doorSpan||42;return <g key={o.id} className={`plan-opening plan-${o.type} ${o.doorSpan>42?'double-door':''}`} transform={`translate(${o.x} ${o.y}) rotate(${o.angle||0})`} onPointerDown={e=>onOpeningDown(e,o)}><path d={`M-${span/2} 0h${span}`} stroke="#fbfaf2" strokeWidth="15"/>{o.type==='door'?o.doorSpan>42?<g fill="none" stroke="#8b997a" strokeWidth="1.2"><path d="M-42 0v-40M42 0v-40" strokeWidth="2.4"/><path d="M-42-40A40 40 0 0 1 0 0M42-40A40 40 0 0 0 0 0" strokeDasharray="3 2"/><path d="M-44-7v14M44-7v14" stroke="#65715b" strokeWidth="2.5"/></g>:<g fill="none" stroke="#8b997a" strokeWidth="1.2"><path d="M-20 0v-40" strokeWidth="2.4"/><path d="M-20-40A40 40 0 0 1 20 0" strokeDasharray="3 2"/><path d="M-22-7v14M22-7v14" stroke="#65715b" strokeWidth="2.5"/></g>:<path className="window-line" d={`M-${span/2} 0h${span}`} fill="none" stroke="#7e8b70" strokeWidth="1.6"/>}</g>;})}
@@ -144,12 +164,12 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
           <path d="M-21 0H21" stroke="transparent" strokeWidth="24"/>
         </g>)}
       </g>
-    {showObjects&&orderedObjects(home,{useLayers:false}).map(({kind,object})=>kind==='stair'?<StairObject key={object.id} stair={object} onPointerDown={onStairDown}/>:<PlanFurniture key={object.id} item={object} home={home} onPointerDown={onItemDown}/>)}
     {dividerEditable&&walls.filter(w=>w.id===selectedWall).map(w=><g key={`controls-${w.id}`} className="divider-controls">{dividerControls(w).map((p,i)=>{
       const index=w.curved?i:i===0?0:w.points.length-1;
-      return <g key={i}><circle className="divider-end-hit" data-wall-end={i===0?'start':w.curved&&i===1?'middle':'end'} cx={p.x} cy={p.y} r="11" fill="transparent" onPointerDown={e=>onWallDown(e,w,index)}/><circle className="plan-vertex" cx={p.x} cy={p.y} r="5" fill="#fffdf0" stroke="#5d7e48" strokeWidth="1.8" pointerEvents="none"/></g>;
+      return <g key={i}><title>{w.curved?'Drag to reshape. Alt: free adjustment.':'Drag to align with grid lines. Shift: keep straight. Alt: free adjustment.'}</title><circle className="divider-end-hit" data-wall-end={i===0?'start':w.curved&&i===1?'middle':'end'} cx={p.x} cy={p.y} r="11" fill="transparent" onPointerDown={e=>onWallDown?.(e,w,index)}/><circle className="plan-vertex" cx={p.x} cy={p.y} r="5" fill="#fffdf0" stroke="#5d7e48" strokeWidth="1.8" pointerEvents="none"/></g>;
     })}</g>)}
-    {!hideLevelLabels&&<LevelLabels home={home}/>}
+    </>}
+    {!architectureOnly&&!hideLevelLabels&&<LevelLabels home={home}/>}
   </g>;
 }
 
