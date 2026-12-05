@@ -118,6 +118,7 @@ export default function App({workspace,notify,toast,setToast}) {
   const inviteCode=inviteLink?new URLSearchParams(new URL(inviteLink).hash.slice(1)).get('s')||'':'';
   const [shareHosting,setShareHosting]=useState(null);
   const [shareProgress,setShareProgress]=useState('');
+  const [shareCopied,setShareCopied]=useState('');
   const shareRequest=useRef(null);
   const [formName, setFormName] = useState('');
   const [profileColor, setProfileColor] = useState('#a2ad83');
@@ -190,6 +191,7 @@ export default function App({workspace,notify,toast,setToast}) {
     return()=>controller.abort();
   },[modal]);
   useEffect(()=>()=>{shareRequest.current?.abort();},[]);
+  useEffect(()=>{if(!shareCopied)return;const timer=setTimeout(()=>setShareCopied(''),2000);return()=>clearTimeout(timer);},[shareCopied]);
   useEffect(()=>{if(!floorContext)return;const close=e=>{if(!e.target.closest('.floor-context-menu'))setFloorContext(null);};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close);},[floorContext]);
 
   useEffect(() => { setTool('select');setSelected(null);setSelectedBlueprint(null); setSelectedWall(null);setSelection(emptySelection()); setPosition(homeSpawn(home));setCamera({x:0,y:0}); }, [projectId]);
@@ -746,18 +748,18 @@ export default function App({workspace,notify,toast,setToast}) {
     frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
   },[]);
   const returnHome=()=>{setPage('home');setMenuOpen(false);setPanelOpen(false);setMode(role==='viewer'?'decorate':'build');setTool('select');setZoom(1);setCamera({x:0,y:0});};
-  const openInvite=()=>{setModal('invite');setInviteLink('');setShareError('');setShareProgress('');};
-  const createInvite=async(kind)=>{
+  const openInvite=()=>{setModal('invite');setInviteLink('');setShareError('');setShareProgress('');setShareCopied('');};
+  const createInvite=async(kind='link')=>{
     if(shareRequest.current)return;
     const controller=new AbortController();shareRequest.current=controller;
-    setBusy(true);setShareError('');
+    setBusy(true);setShareError('');setShareCopied('');
     try{
       const link=inviteLink||await createProjectLink(home,inviteRole,location.href,{signal:controller.signal,onProgress:value=>{if(!controller.signal.aborted)setShareProgress(value);}});
       if(controller.signal.aborted)return;
       const code=new URLSearchParams(new URL(link).hash.slice(1)).get('s');
       setInviteLink(link);setShareProgress('');
-      try{await navigator.clipboard.writeText(kind==='code'?code:link);if(!controller.signal.aborted)notify(kind==='code'?'Project code copied.':'Project link copied.');}
-      catch{if(!controller.signal.aborted)notify(kind==='code'?'Select and copy your project code below.':'Your project link is ready below. Open it or copy its address.');}
+      try{await navigator.clipboard.writeText(kind==='code'?code:link);if(!controller.signal.aborted){setShareCopied(kind);notify(kind==='code'?'Project code copied.':'Project link copied.');}}
+      catch{if(!controller.signal.aborted)setShareError('Your snapshot is ready, but automatic copying was blocked. Use the clipboard icon beside the '+(kind==='code'?'code':'link')+' to copy it, or select it manually.');}
     }catch(error){
       if(!controller.signal.aborted){setShareError(error.message);if(error.code==='SHARE_NOT_CONFIGURED')setShareHosting({configured:false});}
     }finally{if(shareRequest.current===controller){shareRequest.current=null;setBusy(false);setShareProgress('');}}
@@ -999,18 +1001,20 @@ export default function App({workspace,notify,toast,setToast}) {
     {modal==='rename'&&<Modal title="Name your project" eyebrow="A PLACE OF YOUR OWN" onClose={closeModal}><form onSubmit={e=>{e.preventDefault();if(!formName.trim())return;commit(h=>({...h,name:formName.trim().slice(0,80)}));setModal(null);}}><label className="form-label">Project name<input autoFocus maxLength={80} required value={formName} onChange={e=>setFormName(e.target.value)}/></label><button className="button primary full-width" disabled={!formName.trim()}><Check size={17}/>Save name</button></form></Modal>}
     {modal==='profile'&&<Modal title="Hello, little dreamer." eyebrow="A LITTLE INTRODUCTION" onClose={closeModal}><p>Make your character feel a little more like you.</p><div className="profile-preview"><svg viewBox="0 0 130 120"><Character x={65} y={75} color={profileColor} name={formName} face={profileFace} accessory={profileAccessory}/></svg></div><form onSubmit={async e=>{e.preventDefault();setBusy(true);try{await workspace.updateProfile({name:formName.trim(),color:profileColor,face:profileFace,accessory:profileAccessory});setModal(null);notify('Looking lovely. Make yourself at home.');}catch(err){notify(err.message);}finally{setBusy(false);}}}><label className="form-label">Your display name<input autoFocus required maxLength={24} value={formName} onChange={e=>setFormName(e.target.value)}/></label><label className="form-label">A favorite color</label><div className="profile-colors">{['#a2ad83','#bda080','#a0b6b1','#c29d9b','#b1a2bb','#cfb676'].map(c=><button type="button" key={c} title={`Outfit color ${c}`} aria-label={`Outfit color ${c}`} className={profileColor===c?'active':''} style={{background:c}} onClick={()=>setProfileColor(c)}>{profileColor===c&&<Check size={19}/>}</button>)}</div><label className="form-label">Custom color<input type="color" value={profileColor} onChange={e=>setProfileColor(e.target.value)}/></label><label className="form-label">Expression<select value={profileFace} onChange={e=>setProfileFace(e.target.value)}>{["smile","sleepy","surprised","plain"].map(v=><option key={v} value={v}>{v}</option>)}</select></label><label className="form-label">Accessory<select value={profileAccessory} onChange={e=>setProfileAccessory(e.target.value)}>{["none","sprout","bow","hat"].map(v=><option key={v} value={v}>{v}</option>)}</select></label><button className="button primary full-width" disabled={busy||!formName.trim()}>{busy?<LoaderCircle size={17} className="spin"/>:<Check size={17}/>}That’s a little more me</button></form></Modal>}
     {modal==='invite'&&<Modal title="Share your project" eyebrow="A LITTLE INSPIRATION TO PASS ALONG" onClose={closeModal}>
-      <p>Send a project code or link to share a snapshot.</p>
-      <label className="form-label">Open this snapshot as<select value={inviteRole} disabled={busy} onChange={e=>{setInviteRole(e.target.value);setInviteLink('');setShareError('');setShareProgress('');}}><option value="view">View only - look around and explore</option><option value="edit">Editable copy - build and decorate</option></select></label>
+      <div className="project-share-content">
+      <p className="project-share-intro">Send a project code or link to share a snapshot.</p>
+      <label className="form-label">Open this snapshot as<select value={inviteRole} disabled={busy} onChange={e=>{setInviteRole(e.target.value);setInviteLink('');setShareError('');setShareProgress('');setShareCopied('');}}><option value="view">View only - look around and explore</option><option value="edit">Editable copy - build and decorate</option></select></label>
       <p className="project-share-note">Anyone with the code or link can open this snapshot, including its images. An editable snapshot gives each person their own copy. Later changes stay in your project.</p>
       {!inviteLink&&shareHosting&&!shareHosting.configured&&<p className="project-share-setup">{shareHosting.unavailable?'Shared storage could not be reached. Try again shortly, or download a project file.':<>Short project links need <a href="https://vercel.com/docs/vercel-blob/client-upload" target="_blank" rel="noreferrer">shared storage setup</a> on this site first. You can still download a project file.</>}</p>}
-      <div className="project-share-actions" role="group" aria-label="Copy shared snapshot" aria-busy={busy}>
-        <button className="button primary" onClick={()=>createInvite('code')} disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<Copy size={17}/>}Copy code</button>
-        <button className="button secondary" onClick={()=>createInvite('link')} disabled={busy}><Link size={17}/>Copy link</button>
-      </div>
+      {!inviteLink&&<button type="button" className="button primary full-width" onClick={()=>createInvite('link')} disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<Link size={17}/>} {busy?'Generating link...':'Generate link'}</button>}
       {shareProgress&&<p className="project-share-progress" role="status">{shareProgress}</p>}
-      {inviteLink&&<div className="project-share-result"><ShareCodeField value={inviteCode} readOnly/><div className="project-share-link"><span>Project link</span><a href={inviteLink} target="_blank" rel="noreferrer" tabIndex={0}>{inviteLink}</a></div></div>}
+      {inviteLink&&<div className="project-share-result">
+        <ShareCodeField value={inviteCode} readOnly action={<button type="button" className="icon-button project-share-copy" aria-label="Copy project code" title={shareCopied==='code'?'Copied!':'Copy project code'} disabled={busy} onClick={()=>createInvite('code')}>{shareCopied==='code'?<Check size={17} aria-hidden="true"/>:<Copy size={17} aria-hidden="true"/>}</button>}/>
+        <div className="project-share-link"><span>Project link</span><div className="project-share-link-control"><a href={inviteLink} target="_blank" rel="noreferrer" tabIndex={0}>{inviteLink}</a><button type="button" className="icon-button project-share-copy" aria-label="Copy project link" title={shareCopied==='link'?'Copied!':'Copy project link'} disabled={busy} onClick={()=>createInvite('link')}>{shareCopied==='link'?<Check size={17} aria-hidden="true"/>:<Copy size={17} aria-hidden="true"/>}</button></div></div>
+      </div>}
       {shareError&&<p className="share-error" role="alert">{shareError}</p>}
-      <button className="button secondary full-width" onClick={exportHome}><Download size={17}/>Download project file</button>
+      <div className="project-share-download"><button type="button" className="button secondary full-width" onClick={exportHome}><Download size={17}/>Download project file</button></div>
+      </div>
     </Modal>}
     {modal==='upload'&&<StickerDialog busy={busy} processing={removeBg&&cutoutBusy} original={upload?.original} status={cutoutStatus} error={cutoutError} method={cutoutMethod} onMethod={chooseCutoutMethod} onStop={stopCutout} onEdit={processed=>setUpload(u=>({...u,processed,manual:true}))} strength={cutoutStrength} onStrength={value=>{setCutoutStrength(value);setUpload(u=>({...u,cloud:false,manual:false}));}} onCloud={cloudProvider?cloudCutout:undefined} cloud={!!upload?.cloud} src={removeBg?upload?.processed:upload?.original} name={upload?.name||''} removeBg={removeBg} onRemoveBg={setRemoveBg} onName={name=>setUpload(u=>({...u,name}))} cancel={closeModal} save={saveUpload}/>}
     {editingStickerId&&home.custom.some(s=>s.id===editingStickerId)&&<StickerDialog renaming src={home.custom.find(s=>s.id===editingStickerId).src} name={editingStickerName} onName={setEditingStickerName} cancel={()=>setEditingStickerId(null)} save={saveStickerRename}/>}

@@ -33,7 +33,7 @@ export function useProjects(notify){
     window.addEventListener('hashchange',acceptLink);return()=>window.removeEventListener('hashchange',acceptLink);
   },[profile?.id]);
   useEffect(()=>{const warn=e=>{if(pending.current||saveFailed.current){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[]);
-  const login=async(username,projectCode='')=>{
+  const login=async username=>{
     setLoggingIn(true);setLoginError('');
     try{
       const id=usernameId(username),saved=await storage.get('profiles',id);
@@ -52,8 +52,7 @@ export function useProjects(notify){
         }catch{/* Existing project files can also be opened manually. */}
       }
       let shared;
-      if(String(projectCode).trim())shared=await readProjectCode(projectCode);
-      else try{shared=await readProjectLink(location.hash);}catch(error){notifyRef.current(error.message);}
+      try{shared=await readProjectLink(location.hash);}catch(error){notifyRef.current(error.message);}
       if(shared){const imported=makeProject(id,shared.home,shared.access);await storage.put('projects',imported);owned=[imported,...owned];display(imported);const url=new URL(location.href);url.hash='';window.history.replaceState({},'',url);}
       else display(null);
       setProjects(owned);setProfile(next);setStatus('Saved');

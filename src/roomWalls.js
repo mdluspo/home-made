@@ -76,8 +76,12 @@ function openingCutout(surface,opening){
   const along=[c+s*d[0],s*d[1],s*d[2]-c*opening.x-s*opening.y];
   const across=[-s+c*d[0],c*d[1],c*d[2]+s*opening.x-c*opening.y];
   const elevation=[d[0],d[1]-1,d[2]],half=opening.thickness/2+1;
-  const bottom=opening.height>18?(opening.type==='window'?12:-1):-10;
   const side=Math.abs(c)<.15;
+  // A closed edge-on door is shown as its compact top section. Its cutout must
+  // match that section too, rather than leaving a full-height empty slit below
+  // a short leaf. Opening the door restores the complete physical doorway.
+  const compactDoor=side&&opening.type==='door'&&!opening.open&&opening.height>18;
+  const bottom=compactDoor?Math.max(0,opening.height-11):opening.height>18?(opening.type==='window'?12:-1):-10;
   const top=opening.height>18?(side?opening.height+1:opening.height-8):12;
   const above=(plane,min)=>[plane[0],plane[1],plane[2]-min];
   const below=(plane,max)=>[-plane[0],-plane[1],max-plane[2]];

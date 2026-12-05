@@ -12,7 +12,6 @@
 .login-card input{width:100%;border:1.5px solid #acb79b;background:#fffdf3;border-radius:5px;padding:13px 12px;font:inherit;font-size:14px;color:#526344;outline:none}
 .login-card input:focus{border-color:#7d9467;box-shadow:0 0 0 3px #9bb48122}
 .login-card form>small{display:block;font-size:10px;line-height:1.7;color:#8a947d;margin:9px 0 0}
-.login-share-code{margin-top:20px}.login-card .login-share-code input:disabled{opacity:.6}
 .login-card .login-error{font-size:11px;line-height:1.6;color:#a35f52;min-height:18px;margin:8px 0}
 .login-card .button{font-size:12px;min-height:46px;gap:10px}
 .login-footnote{display:block;font-size:9px;line-height:1.8;color:#94a185;margin-top:23px}

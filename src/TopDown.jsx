@@ -32,8 +32,13 @@ const openingBand=(o,left,right,z,half)=>{
   const a=openingPoint(o,left,z),b=openingPoint(o,right,z);
   return pathOf([{x:a.x+nx,y:a.y+ny},{x:b.x+nx,y:b.y+ny},{x:b.x-nx,y:b.y-ny},{x:a.x-nx,y:a.y-ny}])+' Z';
 };
-function SideDoorSlab({leaf,length,height,paired}){
+function SideDoorSlab({leaf,length,height,paired,closed=false}){
   const angle=(leaf.angle||0)*Math.PI/180,half=1.7;
+  // In the closed edge-on view, height and door width project onto the same
+  // screen axis. Drawing the entire vertical edge adds a wall-height-long
+  // wooden strip to a single leaf. Show its top section here, at the same
+  // physical hinge/width; opening it exposes the upright panel as usual.
+  if(closed)return <path className={paired?'side-door-top double-door-top':'side-door-top'} d={openingBand(leaf,0,length,height,half)} fill="#d8c29a" stroke="#827b5a" strokeWidth="1.2"/>;
   const normal=Math.cos(angle)>=0?half:-half;
   const face={...leaf,x:leaf.x-Math.sin(angle)*normal,y:leaf.y+Math.cos(angle)*normal};
   const end={...leaf,...openingPoint(leaf,length*Math.sin(angle)>0?length:0),angle:leaf.angle+90};
@@ -61,21 +66,21 @@ function SideDoor({opening:o,onDoor,mask,leafMask}){
   });
   const jamb=along=>{
     const across={...o,...openingPoint(o,along),angle:(o.angle||0)+90};
-    return <g key={along} className="side-door-jamb"><path d={openingFace(across,-half,half,0,o.height)} fill="#eee9d3" stroke="#748164" strokeWidth="1.3"/><path d={openingBand(o,along-1.5,along+1.5,o.height,half)} fill="#f2efdb" stroke="#748164" strokeWidth="1.3"/></g>;
+    return <g key={along} className="side-door-jamb"><path d={openingFace(across,-half,half,o.open?0:h,o.height)} fill="#eee9d3" stroke="#748164" strokeWidth="1.3"/><path d={openingBand(o,along-1.5,along+1.5,o.height,half)} fill="#f2efdb" stroke="#748164" strokeWidth="1.3"/></g>;
   };
   const back=(Math.sin((o.angle||0)*Math.PI/180)>0?-1:1)*(span+2);
   const header=<path className="side-door-header" d={openingBand(o,-span-3.5,span+3.5,o.height,half)} fill="#f2efdb" stroke="#748164" strokeWidth="1.3"/>;
   return <g className={`topdown-opening topdown-door side-opening${paired?' double-door':''}`} data-wall-height={o.height} data-plan-angle={o.angle||0} onPointerDown={e=>{e.stopPropagation();onDoor?.(o);}}>
     <g clipPath={mask} className="side-door-frame">{jamb(back)}</g>
     <g clipPath={mask}>
-      <path d={openingBand(o,-span,span,0,half)} fill="#c1ae87" stroke="#938565" strokeWidth="1"/>
+      {o.open&&<path d={openingBand(o,-span,span,0,half)} fill="#c1ae87" stroke="#938565" strokeWidth="1"/>}
       {!o.open&&header}
     </g>
     {/* The closed slab shares the jamb's screen projection; keep its narrow
         edge visible inside the frame rather than painting it out entirely. */}
     {!o.open&&<g clipPath={mask} className="side-door-frame">{jamb(-back)}</g>}
     {leaves.map(({side,length,index,leaf})=><g key={side} clipPath={paired?`${leafMask.slice(0,-1)}-${index})`:leafMask} className={`door-leaf side-door${paired?side<0?' double-door-leaf double-door-leaf-left':' double-door-leaf double-door-leaf-right':''}`} data-plan-angle={leaf.angle}>
-      <SideDoorSlab leaf={leaf} length={length} height={h} paired={paired}/>
+      <SideDoorSlab leaf={leaf} length={length} height={h} paired={paired} closed={!o.open}/>
     </g>)}
     {o.open&&<g clipPath={mask} className="side-door-frame">{header}{jamb(-back)}</g>}
   </g>;
@@ -147,7 +152,8 @@ function DoorControl({opening:o,onDoor,onPointerDown}){
   if(height&&sideOpening(o)){
     // An edge-on panel has zero geometric width. Give it a real hit rectangle
     // as well as a non-scaling touch margin, so every side door is clickable.
-    const points=[-half,half].flatMap(x=>[openingPoint(o,x,0),openingPoint(o,x,height)]),padding=Math.max(6,o.thickness/2);
+    const sill=o.open?0:Math.max(8,height-9);
+    const points=[-half,half].flatMap(x=>[openingPoint(o,x,sill),openingPoint(o,x,height)]),padding=Math.max(6,o.thickness/2);
     const left=Math.min(...points.map(p=>p.x))-padding,right=Math.max(...points.map(p=>p.x))+padding,top=Math.min(...points.map(p=>p.y)),bottom=Math.max(...points.map(p=>p.y));
     target=pathOf([{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}])+' Z';
   }
