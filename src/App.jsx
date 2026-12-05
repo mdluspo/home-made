@@ -19,7 +19,7 @@ import {changeBlueprintSource,makeBlueprint} from './blueprints.js';
 import {appendTopObjects,moveObjectLayer,orderedObjects,reorderObjects} from './layers.js';
 import {StairObject} from './Stairs.jsx';
 import {LevelLabels} from './LevelLabels.jsx';
-import {snapPlanPoint} from './planGrid.js';
+import {planAlignmentGuides,snapPlanPoint} from './planGrid.js';
 import { boxFromPoints, deleteSelection, emptySelection, mergeSelection, moveSelection, moveVertex, outlineCorners, resizeOutline, selectInBox, selectionBounds, selectionCount, setPlanMeasurement, setWallThickness, transformFurniture } from './editor.js';
 import './styles.css';
 import './game.css';
@@ -252,9 +252,9 @@ export default function App({workspace,notify,toast,setToast}) {
     commit(h=>appendTopObjects(h,{items:[fence]}));polygonDraft.current=[];setStroke([]);setSelected(fence.id);setSelection({...emptySelection(),items:[fence.id]});setTool('select');
   };
   const snapPoint = p => {
-    // A nearby off-grid corner must not override the visible grid. Doors and
-    // windows use nearestWall separately so they still follow their host.
-    return snapPlanPoint(p);
+    // Exact existing wall lines take priority within a small screen-space
+    // margin; otherwise use the fine grid, not a distant corner magnet.
+    return snapPlanPoint(p,{guides:planAlignmentGuides(activeHome),tolerance:3/zoom});
   };
   const nearestWall = (p,excludeWallId=null) => {
     let best = { point: p, dist: Infinity };
@@ -395,20 +395,19 @@ export default function App({workspace,notify,toast,setToast}) {
         setPreview(d.result);
       }else if(d.outlineResize!==undefined){
         const target={x:p.x-d.handleOffset.x,y:p.y-d.handleOffset.y};
-        if(e.ctrlKey){target.x=Math.round(target.x/10)*10;target.y=Math.round(target.y/10)*10;}
+        if(e.ctrlKey)Object.assign(target,snapPlanPoint(target));
         d.result={home:resizeOutline(d.home,d.outlineResize,target,{proportional:d.proportional||e.shiftKey,sectionId:d.sectionId,sectionIds:d.sectionIds,control:d.control})};setPreview(d.result);
       }else if(d.group){
         const delta={x:p.x-d.start.x,y:p.y-d.start.y};
         if(mode==='build'&&!e.altKey&&d.selection.walls.length&&!d.selection.boundary&&!d.selection.sections?.length&&!d.selection.items.length&&!d.selection.stairs?.length&&!d.selection.openings.length){
           const anchor=d.home.walls.find(w=>d.selection.walls.includes(w.id))?.points[0];
-          if(anchor){const target=snapPlanPoint({x:anchor.x+delta.x,y:anchor.y+delta.y});delta.x=target.x-anchor.x;delta.y=target.y-anchor.y;}
+          if(anchor){const target=snapPlanPoint({x:anchor.x+delta.x,y:anchor.y+delta.y},{guides:planAlignmentGuides(d.home,d.selection.walls),tolerance:3/zoom});delta.x=target.x-anchor.x;delta.y=target.y-anchor.y;}
         }
         d.result={home:moveSelection(d.home,d.selection,delta)};
         setPreview(d.result);
       }else if (d.wallId) {
         const rawTarget=d.vertexOffset?{x:p.x-d.vertexOffset.x,y:p.y-d.vertexOffset.y}:p;
         const target=d.vertexOffset||d.curveMiddle?rawTarget:snapPoint(p);
-        if(d.vertexOffset&&e.ctrlKey&&!e.altKey)Object.assign(target,snapPlanPoint(target));
         d.result={home:moveVertex(d.home,d.wallId,d.handle,target,{snap:!e.altKey,straighten:e.shiftKey,tolerance:7/zoom})};setPreview(d.result);
       } else if (d.resize) {
         d.result={ id: d.id, scale: Math.max(.2,Math.min(3, Math.hypot(p.x-d.center.x,p.y-d.center.y)/d.distance*d.scale)) };setPreview(d.result);
@@ -417,7 +416,10 @@ export default function App({workspace,notify,toast,setToast}) {
     if (drawing.current) {
       if (['wall','freeform','rectangle','ellipse','balcony'].includes(tool)) {
         const a=drawing.current[0],b={...snapPoint(p)};
-        if(tool==='wall'||tool==='freeform'){if(Math.abs(a.x-b.x)<10)b.x=a.x;if(Math.abs(a.y-b.y)<10)b.y=a.y;}
+        if(tool==='wall'||tool==='freeform'){
+          const dx=Math.abs(a.x-p.x),dy=Math.abs(a.y-p.y);
+          if(e.shiftKey||Math.min(dx,dy)<7/zoom){if(dx<=dy)b.x=a.x;else b.y=a.y;}
+        }
         drawing.current = [a,b];
       }
       else drawing.current.push({ x:p.x, y:p.y });
@@ -925,7 +927,7 @@ export default function App({workspace,notify,toast,setToast}) {
         {!floorOverview&&<p className="canvas-touch-hint" aria-label="Canvas touch controls">Two fingers to move the view</p>}
         {mode==='build'&&tool==='select'&&selectedFloorSections.length>0&&<div className="wall-inspector floor-area-inspector" role="region" aria-label="Floor area settings"><strong>Floor area</strong><label><input type="checkbox" checked={selectedFloorSections.every(s=>s.open)} onChange={e=>{const open=e.target.checked;commit(h=>({...h,sections:h.sections.map(s=>selectedFloorSections.some(t=>t.id===s.id)?{...s,open}:s)}));}}/>Open area (no outside walls)</label><small>Keep the floor. Add wooden fences in Furnish.</small></div>}
         {mode==='build'&&selectedWallData&&tool==='select'&&<div className="wall-inspector" role="region" aria-label="Wall settings"><strong>Wall settings</strong><label>Width <input type="range" min="3" max="20" step="1" value={selectedWallData.thickness||7} onChange={e=>commit(h=>setWallThickness(h,selectedWallData.id,e.target.value))}/><span>{selectedWallData.thickness||7}</span></label><button onClick={()=>commit(h=>setWallThickness(h,selectedWallData.id,7))}>Reset default</button></div>}
-        {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag a floor edge or box corner to resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':selectedWallData?'Drag ends onto grid lines; Shift straightens; Alt moves freely':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
+        {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag a floor edge or box corner to resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':selectedWallData?'Align ends with walls or the fine grid; Shift straightens; Alt moves freely':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
       </section>
 
       {mode!=='build'&&<LayersPanel home={activeHome} level={activeLevel} open={layersOpen} onClose={()=>setPanelOpen(false)} onPanelChange={openPanel} selectedIds={[...new Set([...selection.items,...(selection.stairs||[]),...(selected?[selected]:[])])]} onSelect={selectLayer} onMove={moveDrawerLayer} canEdit={editable} canBuild={buildable}/>}

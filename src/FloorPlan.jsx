@@ -20,7 +20,7 @@ export function PlanGrid({outline}){
   return <g className="plan-grid" pointerEvents="none">
     <defs>
       <pattern id={`${id}-minor`} x="0" y="0" width={PLAN_GRID_STEP} height={PLAN_GRID_STEP} patternUnits="userSpaceOnUse" patternContentUnits="userSpaceOnUse">
-        <path d={`M${PLAN_GRID_STEP} 0H0V${PLAN_GRID_STEP}`} fill="none" stroke="#bcc8ad" strokeOpacity=".25" strokeWidth=".6"/>
+        <path d={`M${PLAN_GRID_STEP} 0H0V${PLAN_GRID_STEP}`} fill="none" stroke="#bcc8ad" strokeOpacity=".2" strokeWidth=".35"/>
       </pattern>
       <pattern id={`${id}-major`} x="0" y="0" width={PLAN_GRID_MAJOR_STEP} height={PLAN_GRID_MAJOR_STEP} patternUnits="userSpaceOnUse" patternContentUnits="userSpaceOnUse">
         <rect width={PLAN_GRID_MAJOR_STEP} height={PLAN_GRID_MAJOR_STEP} fill={`url(#${id}-minor)`}/>
@@ -166,7 +166,7 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
       </g>
     {dividerEditable&&walls.filter(w=>w.id===selectedWall).map(w=><g key={`controls-${w.id}`} className="divider-controls">{dividerControls(w).map((p,i)=>{
       const index=w.curved?i:i===0?0:w.points.length-1;
-      return <g key={i}><title>{w.curved?'Drag to reshape. Alt: free adjustment.':'Drag to align with grid lines. Shift: keep straight. Alt: free adjustment.'}</title><circle className="divider-end-hit" data-wall-end={i===0?'start':w.curved&&i===1?'middle':'end'} cx={p.x} cy={p.y} r="11" fill="transparent" onPointerDown={e=>onWallDown?.(e,w,index)}/><circle className="plan-vertex" cx={p.x} cy={p.y} r="5" fill="#fffdf0" stroke="#5d7e48" strokeWidth="1.8" pointerEvents="none"/></g>;
+      return <g key={i}><title>{w.curved?'Drag to reshape. Alt: free adjustment.':'Drag to align with walls or the fine grid. Shift: keep straight. Alt: free adjustment.'}</title><circle className="divider-end-hit" data-wall-end={i===0?'start':w.curved&&i===1?'middle':'end'} cx={p.x} cy={p.y} r="11" fill="transparent" onPointerDown={e=>onWallDown?.(e,w,index)}/><circle className="plan-vertex" cx={p.x} cy={p.y} r="5" fill="#fffdf0" stroke="#5d7e48" strokeWidth="1.8" pointerEvents="none"/></g>;
     })}</g>)}
     </>}
     {!architectureOnly&&!hideLevelLabels&&<LevelLabels home={home}/>}

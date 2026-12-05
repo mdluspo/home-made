@@ -6,7 +6,7 @@ import {dividerControls,dividerPoints,dividerPolylines,withDividerPoints} from '
 import {fenceBounds,fenceWorldPoints} from './fences.js';
 import {furnitureAngle} from './furnitureGeometry.js';
 import {furniturePlanBounds} from './furniturePlan.js';
-import {snapPlanCoordinate,snapPlanPoint} from './planGrid.js';
+import {planAlignmentGuides,snapPlanPoint} from './planGrid.js';
 
 export const emptySelection=()=>({boundary:false,sections:[],walls:[],items:[],openings:[],stairs:[]});
 export const selectionCount=s=>Number(s.boundary)+(s.sections?.length||0)+s.walls.length+s.items.length+s.openings.length+(s.stairs?.length||0);
@@ -136,19 +136,18 @@ export function moveVertex(home,wallId,index,target,{snap=true,straighten=false,
   if(!sectionId&&wallId!=='boundary'){
     home=detachJoins(home,[wallId]);
     const wall=home.walls.find(w=>w.id===wallId),points=(wall.curved?dividerControls(wall):wall.points).map(p=>({...p}));
-    let constrained=snap&&(index===0||index===points.length-1)?snapPlanPoint(target):{...target};
+    let constrained=snap&&(index===0||index===points.length-1)?snapPlanPoint(target,{guides:planAlignmentGuides(home,[wallId]),tolerance:tolerance*3/7}):{...target};
     if(snap&&(index===0||index===points.length-1)){
       if(!wall.curved){
-        const anchor=points[index===0?points.length-1:0],gridAnchor=snapPlanPoint(anchor),dx=Math.abs(target.x-anchor.x),dy=Math.abs(target.y-anchor.y);
-        const closeX=constrained.x===gridAnchor.x||dx<=tolerance,closeY=constrained.y===gridAnchor.y||dy<=tolerance;
+        const anchor=points[index===0?points.length-1:0],dx=Math.abs(target.x-anchor.x),dy=Math.abs(target.y-anchor.y);
+        const closeX=dx<=tolerance,closeY=dy<=tolerance;
         // Straightening wins over a neighboring corner's magnet. Shift locks
         // an axis at any distance; Alt skips both axis and connection snaps.
         if(straighten||closeX||closeY){
-          const axis=closeX&&!closeY?'x':closeY&&!closeX?'y':dx<=dy?'x':'y',line=snapPlanCoordinate(anchor[axis]);
-          // Legacy corners and exact measurements can sit between grid lines.
-          // Put the entire straightened run on one visible line, rather than
-          // matching one off-grid end and leaving a barely sloping wall.
-          points.forEach(p=>{p[axis]=line;});constrained[axis]=line;
+          const axis=closeX&&!closeY?'x':closeY&&!closeX?'y':dx<=dy?'x':'y';
+          // Preserve the fixed end and its existing connections, even between
+          // grid marks. Straightening must not translate the entire wall.
+          constrained[axis]=anchor[axis];
         }
       }
     }
