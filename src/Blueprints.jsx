@@ -2,9 +2,10 @@ import React,{useId,useLayoutEffect,useRef,useState} from 'react';
 import {ChevronDown,Trash2} from 'lucide-react';
 import {SketchFrame} from './SketchFrame.jsx';
 import {blueprintGeometry,blueprintSource,blueprintStairs} from './blueprints.js';
-import {floorDescriptors} from './floors.js';
+import {floorDescriptors,floorHome} from './floors.js';
 import {floorOutlines} from './model.js';
 import {StairArt} from './Stairs.jsx';
+import {FloorPlan} from './FloorPlan.jsx';
 
 export function BlueprintIcon(){
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z" strokeDasharray="2 3"/><path d="M8 16V8h8v5h-4v3z"/></svg>;
@@ -15,10 +16,13 @@ export function CanvasBlueprints({home,selected,onPointerDown,interactive=true})
   const occupied=floorOutlines(home).map(path).join(' ');
   const canDrag=interactive&&!!onPointerDown;
   return <g className="canvas-blueprints" pointerEvents={canDrag?'auto':'none'}>{(home.blueprints||[]).map((b,index)=>{
-    const {ring,source}=blueprintGeometry(home,b),active=selected===b.id;
+    const {ring,source,offset}=blueprintGeometry(home,b),active=selected===b.id;
     const d=path(ring),clipId=`${prefix}-${index}`;
     return <g key={b.id} className={`canvas-blueprint ${active?'is-selected':''}`} data-blueprint-id={b.id} aria-label={source?`Level ${source.level} reference blueprint`:'Reference blueprint (source removed)'} onPointerDown={canDrag?e=>onPointerDown(e,b):undefined}>
-      <title>{canDrag?'Drag the dotted outline or empty space inside it to move this reference.':'Reference outline. Draw inside it with the floor tool.'}</title>
+      <title>{canDrag?'Drag the dotted outline or empty space inside it to move this reference.':'Previous-floor reference. Draw a floor over it to preserve alignment.'}</title>
+      {source&&<g className="blueprint-contents" transform={`translate(${offset.x} ${offset.y})`} opacity={active?'.32':'.22'} aria-label={`Level ${source.level} reference contents`}>
+        <FloorPlan home={floorHome(home,source)} referenceOnly/>
+      </g>}
       <path d={d} fill="none" stroke={active?'#658653':'#829574'} strokeWidth={active?'2.5':'2'} strokeDasharray="3 6" strokeLinejoin="round" opacity={active?'.9':'.6'} vectorEffect="non-scaling-stroke" pointerEvents="none"/>
       {/* The empty interior is draggable, but a real floor placed over the
           reference keeps receiving clicks. Clip paths also clip hit testing. */}
@@ -34,7 +38,7 @@ export function BlueprintStairReferences({home,selected}){
   return <g className="blueprint-stair-references" pointerEvents="none">{(home.blueprints||[]).map(blueprint=>{
     const stairs=blueprintStairs(home,blueprint);if(!stairs.length)return null;
     return <g key={blueprint.id} data-blueprint-id={blueprint.id} opacity={selected===blueprint.id?'.8':'.6'} aria-label="Reference blueprint stairs">
-      <title>Reference stairs move with this blueprint. Real stairs stay on their floor.</title>
+      <title>Reference stairs use the same alignment as this blueprint's source floor.</title>
       {stairs.map(stair=><g key={stair.id} data-source-stair-id={stair.id} transform={`translate(${stair.x} ${stair.y}) rotate(${stair.rotation||0}) scale(${stair.scale||1})`}><StairArt stair={stair} planBackdrop/></g>)}
     </g>;
   })}</g>;

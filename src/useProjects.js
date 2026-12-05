@@ -3,7 +3,7 @@ import {initialHome,normalizePlan} from './model.js';
 import {linkFloorBlueprints} from './floors.js';
 import {recordHistory,travelHistory} from './history.js';
 import {projectStorage as storage} from './projectStorage.js';
-import {makeProject,readProjectCode,readProjectLink,usernameId} from './projectFiles.js';
+import {makeProject,normalizeProjectHome,readProjectCode,readProjectLink,usernameId} from './projectFiles.js';
 import {toggleDoors} from './doors.js';
 
 export function useProjects(notify){
@@ -87,7 +87,7 @@ export function useProjects(notify){
     if(profileRef.current?.id!==owner)return;
     setProjects(ps=>[next,...ps]);display(next);setStatus('Saved');return next;
   };
-  const openProject=async(id,access)=>{await waitForSave();const next=await storage.get('projects',id);if(!next||next.owner!==profileRef.current.id)throw new Error('This project could not be found.');display({...next,access:next.access==='view'?'view':access==='view'?'view':'edit'});};
+  const openProject=async(id,access)=>{await waitForSave();const next=await storage.get('projects',id);if(!next||next.owner!==profileRef.current.id)throw new Error('This project could not be found.');display({...next,home:normalizeProjectHome(next.home),access:next.access==='view'?'view':access==='view'?'view':'edit'});};
   const closeProject=async()=>{await waitForSave();display(null);setProjects(await list(profileRef.current.id));};
   const updateProfile=async details=>{const old=profileRef.current;const next={...old,name:String(details.name||old.name).trim().slice(0,24),color:/^#[0-9a-f]{6}$/i.test(details.color)?details.color:old.color,face:['smile','sleepy','surprised','plain'].includes(details.face)?details.face:old.face,accessory:['none','sprout','bow','hat'].includes(details.accessory)?details.accessory:old.accessory};await storage.put('profiles',next);profileRef.current=next;setProfile(next);return next;};
   const logout=async()=>{try{await waitForSave();display(null);setProfile(null);profileRef.current=null;setProjects([]);setLoginError('');}catch(error){notifyRef.current(error.message);}};

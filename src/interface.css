@@ -26,6 +26,7 @@
 .stair-object{cursor:grab}.stair-object:active{cursor:grabbing}
 .plan-furniture{cursor:grab}
 .adjacent-floor *{pointer-events:none!important}
+.blueprint-contents,.blueprint-contents *{pointer-events:none!important}
 .app .interaction-prompt.stair-travel-prompt{display:flex!important}
 @media(max-width:760px){.floor-overview{inset:100px 20px 90px;padding:12px}.floor-overview-grid{gap:8px}.stair-inspector{top:102px;gap:4px;padding:8px;max-width:calc(100% - 36px)}.stair-inspector input{width:55px}.floor-switcher{min-width:45px;padding:6px 4px}.floor-level-buttons{max-height:120px!important}}
 .furniture-name-row{display:flex;align-items:center;gap:4px;min-width:0;padding:4px 7px 0 10px}.furniture-name-row .furniture-name{padding:0;flex:1;min-width:0}.sticker-rename-button,.sticker-delete-button{width:20px;height:20px;display:grid;place-items:center;flex-shrink:0;border-radius:4px}.sticker-rename-button{color:#84956f}.sticker-rename-button:hover{background:#e4ead8;color:#657c51}.sticker-delete-button{color:#b18b78}.sticker-delete-button:hover{background:#f1ded5;color:#9b604f}.sticker-rename-button svg,.sticker-delete-button svg{width:12px;height:12px}

@@ -10,6 +10,13 @@ export function floorDescriptors(home){
     return {level,ring,x,y,width:Math.max(...ring.map(p=>p.x))-x,height:Math.max(...ring.map(p=>p.y))-y,origin:home.floorOrigins?.[level]||{x,y},offset:home.floorOffsets?.[level]||{x:0,y:0}};
   }).sort((a,b)=>a.level-b.level);
 }
+// One source-to-guide translation owns the outline AND every referenced object.
+// Decorate uses its inverse when registering the floor drawn over that guide.
+export function blueprintPlacement(home,blueprint,floors=floorDescriptors(home)){
+  const section=getSections(home).find(s=>s.id===blueprint.sourceSectionId);
+  const source=section&&floors.find(f=>f.level===section.level);
+  return source?{source,offset:{x:blueprint.x-source.x,y:blueprint.y-source.y}}:null;
+}
 export function floorAtPoint(home,point){return floorDescriptors(home).find(f=>ringContains(f.ring,point));}
 // An object's level is identity, not a visibility test against its moving centre.
 // Recover legacy unassigned decorations just outside an edge on the nearest floor.
@@ -28,9 +35,9 @@ const polygonArea=ring=>Math.abs(ring.reduce((sum,p,i)=>{const q=ring[(i+1)%ring
 function blueprintLinks(home,floors){
   const sections=getSections(home),saved=home.floorBlueprints||{},links={};
   const references=(home.blueprints||[]).flatMap(b=>{
-    const section=sections.find(s=>s.id===b.sourceSectionId),source=section&&floors.find(f=>f.level===section.level);
-    if(!source)return [];
-    return [{...b,source,ring:source.ring.map(p=>({x:b.x+p.x-source.x,y:b.y+p.y-source.y}))}];
+    const placement=blueprintPlacement(home,b,floors);if(!placement)return [];
+    const {source,offset}=placement;
+    return [{...b,...placement,ring:source.ring.map(p=>({x:p.x+offset.x,y:p.y+offset.y}))}];
   });
   for(const floor of floors){
     const members=sections.filter(s=>s.level===floor.level),candidates=references.filter(b=>b.source.level<floor.level);
@@ -63,28 +70,32 @@ export function linkFloorBlueprints(home){
     const before=offsets?.[floor.level];
     if(!before||Math.abs(before.x-offset.x)>.00001||Math.abs(before.y-offset.y)>.00001)offsets={...offsets,[floor.level]:offset};
   }
-  // Allocate registration once, including floors without guides. A growing
-  // source can then neither re-anchor an upper floor nor capture an existing
-  // unlinked floor just because its guide now overlaps it. Guide movement and
-  // deletion also leave the positioned floor and its belongings untouched.
+  // Save the latest live guide registration as a fallback. Removing a guide
+  // then preserves that alignment, while unlinked legacy floors keep theirs.
+  // This changes registration only, never the saved walls/object coordinates.
   if(offsets===home.floorOffsets&&Object.keys(links).length===Object.keys(saved).length&&Object.entries(links).every(([id,value])=>saved[id]===value))return home;
   return {...home,floorBlueprints:links,...(offsets?{floorOffsets:offsets}:{})};
 }
 function floorRegistrations(home,floors,links=blueprintLinks(home,floors)){
   const sections=getSections(home),registrations={},base=floors[0];
   for(const floor of floors){
+    const id=sections.filter(s=>s.level===floor.level).map(s=>links[s.id]).find(Boolean);
+    const blueprint=(home.blueprints||[]).find(b=>b.id===id);
+    const placement=blueprint&&blueprintPlacement(home,blueprint,floors);
+    const source=placement&&registrations[placement.source.level];
+    if(source){
+      // A saved offset must not override the guide currently used in Build.
+      // For every point p: (p + guideOffset) + targetRegistration equals
+      // p + sourceRegistration, including chained references across levels.
+      registrations[floor.level]={x:source.x-placement.offset.x,y:source.y-placement.offset.y};
+      continue;
+    }
     const saved=home.floorOffsets?.[floor.level];
     if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)){
       registrations[floor.level]={x:base.origin.x-floor.origin.x+saved.x-base.offset.x,y:base.origin.y-floor.origin.y+saved.y-base.offset.y};
       continue;
     }
-    const id=sections.filter(s=>s.level===floor.level).map(s=>links[s.id]).find(Boolean);
-    const blueprint=(home.blueprints||[]).find(b=>b.id===id),sourceSection=blueprint&&sections.find(s=>s.id===blueprint.sourceSectionId);
-    const source=sourceSection&&floors.find(f=>f.level===sourceSection.level);
-    if(source&&registrations[source.level]){
-      const origin=registrations[source.level];
-      registrations[floor.level]={x:origin.x+source.x-blueprint.x,y:origin.y+source.y-blueprint.y};
-    }else registrations[floor.level]={x:base.origin.x-floor.origin.x+floor.offset.x-base.offset.x,y:base.origin.y-floor.origin.y+floor.offset.y-base.offset.y};
+    registrations[floor.level]={x:base.origin.x-floor.origin.x+floor.offset.x-base.offset.x,y:base.origin.y-floor.origin.y+floor.offset.y-base.offset.y};
   }
   return registrations;
 }
@@ -94,8 +105,7 @@ export function previousFloorBlueprint(home,level,draft=null){
   if(!target||!lower)return null;
   const registrations=floorRegistrations(home,floors),base=floors[0];
   const targetOffset=registrations[level]||{x:base.origin.x-target.origin.x+target.offset.x-base.offset.x,y:base.origin.y-target.origin.y+target.offset.y-base.offset.y};
-  // Match the same persisted registration as rendering and stair travel,
-  // without rebasing the lower footprint after a west/north edge resize.
+  // Use the same live guide registration as rendering and stair travel.
   const dx=registrations[lower.level].x-targetOffset.x,dy=registrations[lower.level].y-targetOffset.y;
   return {level:lower.level,ring:lower.ring.map(p=>({x:p.x+dx,y:p.y+dy}))};
 }

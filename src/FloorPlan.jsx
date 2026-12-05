@@ -146,11 +146,11 @@ export function FloorEdgeTargets({home,onResize}){
     })}{outlineCornerControls(section.points).map(({point,control,index,cursor})=><path key={`corner-${index}`} className="floor-corner-resize-hit" d={`M${point.x},${point.y}h.01`} fill="none" stroke="transparent" strokeWidth="20" strokeLinecap="round" vectorEffect="non-scaling-stroke" pointerEvents="stroke" style={{cursor:gameCursor(cursor)}} aria-label="Resize this area diagonally" onPointerDown={e=>onResize(e,{sectionIds,control,index,level})}/>)}</g>;
   })}</g>;
 }
-export function FloorPlan({ home: savedHome, preview, selectedWall, selection, onWallDown, onBoundaryDown, onOpeningDown, onStairDown, onItemDown, onDimensionEdit, showObjects=true,showGrid,showGridBackdrop=true,hideLevelLabels=false,dividerEditable=true,showArchitecture=true,architectureOnly=false }) {
+export function FloorPlan({ home: savedHome, preview, selectedWall, selection, onWallDown, onBoundaryDown, onOpeningDown, onStairDown, onItemDown, onDimensionEdit, showObjects=true,showGrid,showGridBackdrop=true,hideLevelLabels=false,dividerEditable=true,showArchitecture=true,architectureOnly=false,referenceOnly=false }) {
   const home=preview?.home||savedHome;
   const boundary=preview?.wallId==='boundary'?preview.points:home.boundary;
   const walls=home.walls.map(w=>w.id===preview?.wallId?withDividerPoints(w,preview.points):w);
-  const rooms=useMemo(()=>architectureOnly?[]:findRooms({...home,boundary,walls}),[home.boundary,home.walls,preview,architectureOnly]);
+  const rooms=useMemo(()=>architectureOnly||referenceOnly?[]:findRooms({...home,boundary,walls}),[home.boundary,home.walls,preview,architectureOnly,referenceOnly]);
   const alignedOpenings=useMemo(()=>{
     const source={...home,boundary,walls};
     return showArchitecture?roomOpenings(source,roomWallEdges(source),{space:'plan'}):[];
@@ -166,7 +166,7 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
   return <g className={architectureOnly?'plan-architecture-overlay':'floor-plan'}>
     {!architectureOnly&&<>
     {showGrid&&showGridBackdrop&&<PlanGrid/>}
-    {!!boundary.length&&<>
+    {!!boundary.length&&!referenceOnly&&<>
       <path data-testid="plan-floor" d={outline} fill="#fbfaf2" fillRule="evenodd" stroke="none"/>
       {sections.filter(s=>s.open).map(s=><path key={`open-${s.id}`} className="open-area-fill" d={linePath(s.points)+' Z'} fill="#e0e8ce" fillOpacity=".55" stroke="#95a880" strokeWidth="1" strokeDasharray="5 5" pointerEvents="none"/>)}
       {showGrid&&<PlanGrid outline={outline}/>}
@@ -203,8 +203,8 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
       return <g key={i}><title>{w.curved?'Drag to reshape. Alt: free adjustment.':'Drag to align with walls or the fine grid. Shift: keep straight. Alt: free adjustment.'}</title><circle className="divider-end-hit" data-wall-end={i===0?'start':w.curved&&i===1?'middle':'end'} cx={p.x} cy={p.y} r="11" fill="transparent" onPointerDown={e=>onWallDown?.(e,w,index)}/><circle className="plan-vertex" cx={p.x} cy={p.y} r="5" fill="#fffdf0" stroke="#5d7e48" strokeWidth="1.8" pointerEvents="none"/></g>;
     })}</g>)}
     </>}
-    {!architectureOnly&&showObjects&&<g className="plan-stair-overlay">{(home.stairs||[]).map(stair=><StairObject key={stair.id} stair={stair} planBackdrop onPointerDown={onStairDown}/>)}</g>}
-    {!architectureOnly&&!hideLevelLabels&&<LevelLabels home={home}/>}
+    {!architectureOnly&&!referenceOnly&&showObjects&&<g className="plan-stair-overlay">{(home.stairs||[]).map(stair=><StairObject key={stair.id} stair={stair} planBackdrop onPointerDown={onStairDown}/>)}</g>}
+    {!architectureOnly&&!referenceOnly&&!hideLevelLabels&&<LevelLabels home={home}/>}
   </g>;
 }
 
