@@ -56,7 +56,10 @@ function SideDoorSlab({leaf,length,height,paired,closed=false}){
   </>;
 }
 function SideDoor({opening:o,onDoor,mask,leafMask}){
-  const {leaf:h,frame:frameHeight}=doorDisplayHeights(o),half=o.thickness/2,paired=o.doorSpan>42,span=paired?o.doorSpan/2:20;
+  const {leaf:h,frame:frameHeight,compact}=doorDisplayHeights(o),half=o.thickness/2,paired=o.doorSpan>42,span=paired?o.doorSpan/2:20;
+  // The closed glyph marks the saved plan position; raised-wall depth masks
+  // would hide it at ground level. Open upright panels still use those masks.
+  const frameMask=compact?undefined:mask;
   const leaves=(paired?[-1,1]:[-1]).map((side,i)=>{
     const hinge=openingPoint(o,side*span),length=paired?-side*span:40;
     return {side,length,index:i,leaf:{...o,...hinge,angle:(o.angle||0)+(o.open?-side*DOOR_SWING_ANGLE:0)}};
@@ -71,15 +74,15 @@ function SideDoor({opening:o,onDoor,mask,leafMask}){
   const back=(Math.sin((o.angle||0)*Math.PI/180)>0?-1:1)*(span+2);
   const header=<path className="side-door-header" d={openingBand(o,-span-3.5,span+3.5,frameHeight,half)} fill="#f2efdb" stroke="#748164" strokeWidth="1.3"/>;
   return <g className={`topdown-opening topdown-door side-opening${paired?' double-door':''}`} data-wall-height={o.height} data-plan-angle={o.angle||0} onPointerDown={e=>{e.stopPropagation();onDoor?.(o);}}>
-    <g clipPath={mask} className="side-door-frame">{jamb(back)}</g>
-    <g clipPath={mask}>
+    <g clipPath={frameMask} className="side-door-frame">{jamb(back)}</g>
+    <g clipPath={frameMask}>
       {o.open&&<path d={openingBand(o,-span,span,0,half)} fill="#c1ae87" stroke="#938565" strokeWidth="1"/>}
       {!o.open&&header}
     </g>
     {/* The closed slab shares the jamb's screen projection; keep its narrow
         edge visible inside the frame rather than painting it out entirely. */}
-    {!o.open&&<g clipPath={mask} className="side-door-frame">{jamb(-back)}</g>}
-    {leaves.map(({side,length,index,leaf})=><g key={side} clipPath={paired?`${leafMask.slice(0,-1)}-${index})`:leafMask} className={`door-leaf side-door${paired?side<0?' double-door-leaf double-door-leaf-left':' double-door-leaf double-door-leaf-right':''}`} data-plan-angle={leaf.angle}>
+    {!o.open&&<g clipPath={frameMask} className="side-door-frame">{jamb(-back)}</g>}
+    {leaves.map(({side,length,index,leaf})=><g key={side} clipPath={compact?undefined:paired?`${leafMask.slice(0,-1)}-${index})`:leafMask} className={`door-leaf side-door${paired?side<0?' double-door-leaf double-door-leaf-left':' double-door-leaf double-door-leaf-right':''}`} data-plan-angle={leaf.angle}>
       <SideDoorSlab leaf={leaf} length={length} height={h} paired={paired} closed={!o.open}/>
     </g>)}
     {o.open&&<g clipPath={mask} className="side-door-frame">{header}{jamb(-back)}</g>}
@@ -223,6 +226,9 @@ export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabel
       {dividerGroups.length?<g className="room-wall-opacity" mask={`url(#${maskId}-wall-opacity)`}>{wallShapes}</g>:wallShapes}
     </g>}
     {showArchitecture&&<g className="opening-architecture" pointerEvents="none">{openings.filter(o=>{
+      // Compact plan-position markers belong in the final architecture pass,
+      // above the raised walls that previously painted over them completely.
+      if(doorDisplayHeights(o).compact)return wallLayer==='all'||wallLayer==='front'||wallLayer==='outer-front';
       const edge=mesh.projectedEdges[o.wallIndex],back=edge?.exterior&&edge.b.x-edge.a.x>1e-5;
       return wallLayer==='all'||wallLayer==='back'&&back||wallLayer==='front'&&!back||wallLayer==='interior'&&!edge?.exterior||wallLayer==='outer-front'&&edge?.exterior&&!back;
     }).sort((a,b)=>a.y-b.y).map(o=>{const id=`${maskId}-${openings.indexOf(o)}`;return <g key={o.id} className="depth-sorted-opening" data-plan-depth={o.y}><RoomOpening opening={o} height={o.height} mask={`url(#${id})`} leafMask={`url(#${id}-leaf)`} portalClip={`url(#${id}-portal)`}/></g>;})}</g>}

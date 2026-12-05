@@ -36,7 +36,7 @@ import {Fence} from './Fence.jsx';
 import {makeFence,fenceFitsFloor,fenceLength,MAX_FENCE_LENGTH} from './fences.js';
 import './projects.css';
 import {dividerControls,dividerPolylines} from './dividers.js';
-import {advanceTouchGesture,createTouchGesture,queueTouchEdit} from './touchGesture.js';
+import {advanceTouchGesture,createTouchGesture,queueTouchEdit,transformTouchView} from './touchGesture.js';
 import {furnitureAngle} from './furnitureGeometry.js';
 import './design.css';
 import {ColorPicker} from './ColorPicker.jsx';
@@ -101,9 +101,10 @@ export default function App({workspace,notify,toast,setToast}) {
   const furnishOpen=panelOpen&&panelKind==='furnish',layersOpen=panelOpen&&panelKind==='layers';
   const [shelf,setShelf]=useState('collection');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [zoom, setZoom] = useState(1);
+  const [{zoom,camera},setView]=useState({zoom:1,camera:{x:0,y:0}});
+  const setZoom=useCallback(update=>setView(view=>({...view,zoom:typeof update==='function'?update(view.zoom):update})),[]);
+  const setCamera=useCallback(update=>setView(view=>({...view,camera:typeof update==='function'?update(view.camera):update})),[]);
   const adjustZoom=useCallback(direction=>setZoom(z=>Math.max(.2,Math.min(3,Math.round((z+direction*.1)*10)/10))),[]);
-  const [camera,setCamera]=useState({x:0,y:0});
   const [panning,setPanning]=useState(false);
   const [modal, setModal] = useState(null);
   const [position, setPosition] = useState({ x: 540, y: 575 });
@@ -201,7 +202,7 @@ export default function App({workspace,notify,toast,setToast}) {
     setDraggedObjects([]);setPreview(null);setMarquee(null);
     const snapshot=touchEditSnapshot.current;
     polygonDraft.current=snapshot?.polygonDraft||[];setStroke(snapshot?.stroke||[]);
-    if(snapshot){setSelected(snapshot.selected);setSelectedWall(snapshot.selectedWall);setSelectedBlueprint(snapshot.selectedBlueprint);setSelection(snapshot.selection);setActiveLevel(snapshot.activeLevel);setMeasurementEdit(null);}
+    if(snapshot){setSelected(snapshot.selected);setSelectedWall(snapshot.selectedWall);setSelectedBlueprint(snapshot.selectedBlueprint);setSelection(snapshot.selection);setActiveLevel(snapshot.activeLevel);setMeasurementEdit(null);setPosition(snapshot.position);latestPoint.current=snapshot.position;setSitting(snapshot.sitting);}
     touchEditSnapshot.current=null;
   };
   useEffect(()=>{const clear=()=>{
@@ -305,7 +306,7 @@ export default function App({workspace,notify,toast,setToast}) {
     if(result.startedPan){
       cancelCanvasEdit();cameraDrag.current=null;setFloorContext(null);suppressTouchClick.current=true;
     }
-    if(result.delta&&(result.delta.x||result.delta.y))setCamera(current=>({x:current.x+result.delta.x,y:current.y+result.delta.y}));
+    if(result.transform)setView(current=>transformTouchView(current,result.transform));
     if(result.suppressEdit){
       e.preventDefault();e.stopPropagation();setPanning(result.panning);suppressContextUntil.current=performance.now()+400;
     }
@@ -313,10 +314,10 @@ export default function App({workspace,notify,toast,setToast}) {
     return result;
   };
   const onCanvasDownCapture=e=>{
-    if(e.pointerType==='touch'&&mode!=='explore'){
+    if(e.pointerType==='touch'){
       if(!touchGesture.current.pointers.length){
         suppressTouchClick.current=false;
-        touchEditSnapshot.current={selected,selectedWall,selectedBlueprint,selection,activeLevel,polygonDraft:[...polygonDraft.current],stroke:[...stroke]};
+        touchEditSnapshot.current={selected,selectedWall,selectedBlueprint,selection,activeLevel,position,sitting,polygonDraft:[...polygonDraft.current],stroke:[...stroke]};
       }
       // Capture at the canvas before an object can stop propagation. All later
       // contacts, even on furniture/handles, belong to this same gesture.
@@ -330,7 +331,7 @@ export default function App({workspace,notify,toast,setToast}) {
     else commit(update);
   };
   const onSceneCancel=e=>{
-    if(e.pointerType==='touch'&&mode!=='explore'){
+    if(e.pointerType==='touch'){
       if(!touchGesture.current.pointers.some(p=>p.pointerId===e.pointerId))return;
       updateCanvasTouch(e,'cancel');suppressTouchClick.current=true;
       if(touchEditSnapshot.current)cancelCanvasEdit();
@@ -395,7 +396,7 @@ export default function App({workspace,notify,toast,setToast}) {
   };
   const onSceneMove = e => {
     if(doorPress.current&&Math.hypot(e.clientX-doorPress.current.x,e.clientY-doorPress.current.y)>8)doorPress.current=null;
-    if(e.pointerType==='touch'&&mode!=='explore'&&updateCanvasTouch(e,'move').suppressEdit)return;
+    if(e.pointerType==='touch'&&updateCanvasTouch(e,'move').suppressEdit)return;
     if(cameraDrag.current){
       const d=cameraDrag.current,p=cameraPoint(e);
       if(e.pointerId!==d.pointerId)return;
@@ -449,7 +450,7 @@ export default function App({workspace,notify,toast,setToast}) {
     }
   };
   const onSceneUp = e => {
-    if(e.pointerType==='touch'&&mode!=='explore'){
+    if(e.pointerType==='touch'){
       if(updateCanvasTouch(e,'up').suppressEdit)return;
       touchEditSnapshot.current=null;
     }
@@ -970,7 +971,7 @@ export default function App({workspace,notify,toast,setToast}) {
         {!home.boundary.length&&!stroke.length&&<div className="empty-game-prompt"><div className="empty-plan-mark"><Square size={42} strokeWidth={1}/><Pencil size={24} strokeWidth={1.4}/></div><h1>Your home starts here.</h1><p>Draw your first room. Make the rest your own.</p><span>Drag to draw a rectangle, or choose a custom outline</span></div>}
 <div className="game-canvas-controls"><SketchFrame/><RulerMarks/><IconButton title="Undo (Ctrl+Z)" icon={Undo2} disabled={!history.past.length||!editable} onClick={undo}/><IconButton title="Redo (Ctrl+Y or Ctrl+Shift+Z)" icon={Redo2} disabled={!history.future.length||!editable} onClick={redo}/><span className="control-divider"/><IconButton title="Show placement grid" icon={Grid2X2} active={home.grid} disabled={!buildable} onClick={()=>commit(h=>({...h,grid:!h.grid}))}/><span className="control-divider"/><IconButton title="Zoom out" icon={Minus} disabled={zoom<=.2} onClick={()=>adjustZoom(-1)}/><button className="zoom-value" title="Reset view" onClick={()=>{setZoom(1);setCamera({x:0,y:0});}}>{Math.round(zoom*100)}%</button><IconButton title="Zoom in" icon={Plus} disabled={zoom>=3} onClick={()=>adjustZoom(1)}/><span className="control-divider"/><IconButton title="Full screen" icon={Expand} onClick={()=>{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.().catch(()=>notify('Full screen is unavailable in this browser.'));}}/></div>
         {mode==='build'&&<div className="plan-scale"><span/><small>1 m</small><span>TOP VIEW / LEVEL {activeLevel}</span></div>}
-        {!floorOverview&&<p className="canvas-touch-hint" aria-label="Canvas touch controls">Two fingers to move the view</p>}
+        {!floorOverview&&<p className="canvas-touch-hint" aria-label="Canvas touch controls">Pinch to zoom · two fingers to move</p>}
         {mode==='build'&&tool==='select'&&selectedFloorSections.length>0&&<div className="wall-inspector floor-area-inspector" role="region" aria-label="Floor area settings"><strong>Floor area</strong><label><input type="checkbox" checked={selectedFloorSections.every(s=>s.open)} onChange={e=>{const open=e.target.checked;commit(h=>({...h,sections:h.sections.map(s=>selectedFloorSections.some(t=>t.id===s.id)?{...s,open}:s)}));}}/>Open area (no outside walls)</label><small>Keep the floor. Add wooden fences in Furnish.</small></div>}
         {mode==='build'&&selectedWallData&&tool==='select'&&<div className="wall-inspector" role="region" aria-label="Wall settings"><strong>Wall settings</strong><label>Width <input type="range" min="3" max="20" step="1" value={selectedWallData.thickness||7} onChange={e=>commit(h=>setWallThickness(h,selectedWallData.id,e.target.value))}/><span>{selectedWallData.thickness||7}</span></label><button onClick={()=>commit(h=>setWallThickness(h,selectedWallData.id,7))}>Reset default</button></div>}
         {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag selected contents to move; box corners resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':selectedWallData?'Align ends with walls or the fine grid; Shift straightens; Alt moves freely':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
