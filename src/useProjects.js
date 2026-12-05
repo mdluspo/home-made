@@ -77,12 +77,14 @@ export function useProjects(notify){
   const undo=useCallback(()=>travel('undo'),[persist]),redo=useCallback(()=>travel('redo'),[persist]);
   const waitForSave=async()=>{await queue.current;if(saveFailed.current)throw new Error('Download this project before leaving. Your last changes could not be saved on this device.');};
   const createProject=async home=>{await waitForSave();const next=makeProject(profileRef.current.id,home);await storage.put('projects',next);setProjects(ps=>[next,...ps]);display(next);setStatus('Saved');return next;};
-  const openProjectCode=async code=>{
+  const openProjectCode=async(code,{onProgress=()=>{}}={})=>{
     await waitForSave();
     const owner=profileRef.current?.id;if(!owner)throw new Error('Choose your local username before opening a project code.');
-    const shared=await readProjectCode(code);
+    const shared=await readProjectCode(code,{onProgress});
     if(profileRef.current?.id!==owner)throw new Error('Choose your local username again to open this project.');
+    onProgress('Saving project on this device...');
     const next=makeProject(owner,shared.home,shared.access);await storage.put('projects',next);
+    if(profileRef.current?.id!==owner)return;
     setProjects(ps=>[next,...ps]);display(next);setStatus('Saved');return next;
   };
   const openProject=async(id,access)=>{await waitForSave();const next=await storage.get('projects',id);if(!next||next.owner!==profileRef.current.id)throw new Error('This project could not be found.');display({...next,access:next.access==='view'?'view':access==='view'?'view':'edit'});};

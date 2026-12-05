@@ -1,7 +1,6 @@
 import React,{useRef,useState} from 'react';
 import {ArrowRight,Eye,FolderOpen,House,LoaderCircle,Plus,Upload} from 'lucide-react';
 import {MAX_PROJECT_BYTES,readProjectFile} from './projectFiles.js';
-import {PROJECT_SHARE_CODE} from '../projectSharing.js';
 import {ShareCodeField} from './ShareCodeField.jsx';
 import './projects.css';
 
@@ -14,11 +13,12 @@ function PlanThumbnail({home}){
 export function ProjectsScreen({workspace,notify}){
   const file=useRef(null),pendingAction=useRef(false),[busy,setBusy]=useState('');
   const [code,setCode]=useState(''),[codeError,setCodeError]=useState('');
+  const [codeProgress,setCodeProgress]=useState('');
   const run=async(action,kind='project')=>{
     if(pendingAction.current)return;
     pendingAction.current=true;setBusy(kind);
     try{await action();}catch(error){if(kind==='code')setCodeError(error.message);else notify(error.message);}
-    finally{pendingAction.current=false;setBusy('');}
+    finally{pendingAction.current=false;setBusy('');setCodeProgress('');}
   };
   const importFile=async e=>{
     const chosen=e.target.files?.[0];e.target.value='';if(!chosen)return;
@@ -30,9 +30,10 @@ export function ProjectsScreen({workspace,notify}){
     <section className="projects-content">
       <div className="projects-welcome"><div><span className="eyebrow">MAKE ROOM FOR YOUR IDEAS</span><h1>Your projects</h1><p>A little collection of places you’ve made.</p></div><div className="projects-actions"><button className="button secondary" disabled={!!busy} onClick={()=>file.current.click()}><Upload size={16}/>Open project file</button><button className="button primary" disabled={!!busy} onClick={()=>run(()=>workspace.createProject())}>{busy==='project'?<LoaderCircle className="spin" size={16}/>:<Plus size={16}/>}New project</button></div></div>
       <p className="projects-storage-note">Saved on this browser under @{workspace.profile.username}. Download a project file to keep a backup or move to another device.</p>
-      <form className="projects-open-code" aria-labelledby="projects-code-title" aria-busy={busy==='code'} onSubmit={e=>{e.preventDefault();if(!PROJECT_SHARE_CODE.test(code.trim()))return;setCodeError('');run(()=>workspace.openProjectCode(code),'code');}}>
+      <form className="projects-open-code" aria-labelledby="projects-code-title" aria-busy={busy==='code'} onSubmit={e=>{e.preventDefault();setCodeError('');setCodeProgress('Opening shared project...');run(()=>workspace.openProjectCode(code,{onProgress:setCodeProgress}),'code');}}>
         <div className="projects-code-intro"><h2 id="projects-code-title">Have a project code?</h2><p>Open a shared snapshot and save it with your projects on this browser.</p></div>
-        <div className="projects-code-controls"><ShareCodeField value={code} onChange={value=>{setCode(value);setCodeError('');}} disabled={!!busy} required/><button className="button secondary" disabled={!!busy||!PROJECT_SHARE_CODE.test(code.trim())}>{busy==='code'?<LoaderCircle className="spin" size={16}/>:<FolderOpen size={16}/>}Open by code</button></div>
+        <div className="projects-code-controls"><ShareCodeField value={code} onChange={value=>{setCode(value);setCodeError('');}} disabled={!!busy} required/><button className="button secondary" disabled={!!busy||!code.trim()}>{busy==='code'?<LoaderCircle className="spin" size={16}/>:<FolderOpen size={16}/>}Open by code</button></div>
+        {codeProgress&&<p className="projects-code-progress" role="status">{codeProgress}</p>}
         {codeError&&<p className="share-error" role="alert">{codeError}</p>}
       </form>
       {!workspace.projects.length?<section className="projects-empty"><FolderOpen size={55} strokeWidth={1}/><h2>Every home starts with an idea.</h2><p>Create your first project, or open a project file you already have.</p><button className="button primary" disabled={!!busy} onClick={()=>run(()=>workspace.createProject())}>Start building<ArrowRight size={16}/></button></section>:<div className="project-grid">{workspace.projects.map(p=><article className="project-card" key={p.id}><div className="project-thumbnail"><PlanThumbnail home={p.home}/></div><div className="project-card-content"><span className="eyebrow">{p.access==='view'?'SHARED · VIEW ONLY':'YOUR PROJECT'}</span><h2>{p.home.name}</h2><p>Updated {new Date(p.updatedAt).toLocaleDateString()}</p><div>{p.access!=='view'&&<button className="button primary" disabled={!!busy} onClick={()=>run(()=>workspace.openProject(p.id,'edit'))}><FolderOpen size={14}/>Open project</button>}<button className="button secondary" disabled={!!busy} onClick={()=>run(()=>workspace.openProject(p.id,'view'))}><Eye size={14}/>View project</button></div></div></article>)}</div>}

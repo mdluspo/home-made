@@ -6,6 +6,7 @@
 .projects-open-code{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,410px);align-items:center;gap:16px 24px;margin:0 0 30px;padding:22px;border:1px solid #d0d8be;border-radius:12px;background:#fffcf0}
 .projects-code-intro h2{font:28px var(--hand);color:#60764e;margin:0 0 7px}.projects-code-intro p{max-width:380px;font-size:11px;line-height:1.8;color:#879077;margin:0}
 .projects-code-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px}.projects-code-controls>.button{min-height:46px;font-size:11px;white-space:nowrap}.projects-open-code>.share-error{grid-column:1/-1;margin:0}
+.projects-code-progress{grid-column:1/-1;margin:0;font-size:11px;line-height:1.7;color:#71845d}
 .project-share-content{display:grid;gap:18px;margin-top:20px}
 .project-share-content>.form-label,.project-share-content>p{margin:0}
 .project-share-content>p{font-size:11px;line-height:1.8;color:#8a947a}

@@ -12,16 +12,16 @@ import {DrawerSwitcher,LayersPanel} from './LayersPanel.jsx';
 import {ControlTooltips} from './ControlTooltips.jsx';
 import {DimensionEditor} from './DimensionEditor.jsx';
 import {FurnitureCard,StickerDialog} from './StickerDialog.jsx';
-import {BuildPlans,FloorStack,FloorSwitcher,FloorOverview,StairInspector} from './FloorViews.jsx';
+import {BuildPlans,BuildStairs,FloorStack,FloorSwitcher,FloorOverview,StairInspector} from './FloorViews.jsx';
 import {floorAtPoint,floorHome,objectFloorLevel,stackLayers,stairTravel} from './floors.js';
-import {CanvasBlueprints,BlueprintToolbar} from './Blueprints.jsx';
+import {CanvasBlueprints,BlueprintStairReferences,BlueprintToolbar} from './Blueprints.jsx';
 import {changeBlueprintSource,makeBlueprint} from './blueprints.js';
 import {appendTopObjects,moveObjectLayer,orderedObjects,reorderObjects} from './layers.js';
 import {StairObject} from './Stairs.jsx';
 import {LevelLabels} from './LevelLabels.jsx';
 import {planAlignmentGuides,snapPlanPoint} from './planGrid.js';
 import {adjacentDoors,doorSpacing,DOOR_PAIR_GAP,DOOR_WIDTH} from './doorways.js';
-import { boxFromPoints, deleteSelection, emptySelection, mergeSelection, moveSelection, moveVertex, outlineCorners, resizeOutline, selectInBox, selectionBounds, selectionCount, setPlanMeasurement, setWallThickness, transformFurniture } from './editor.js';
+import { boxFromPoints, deleteSelection, emptySelection, mergeSelection, moveSelection, moveVertex, outlineCorners, resizeOutline, selectInBox, selectionBounds, selectionCount, setPlanMeasurement, setWallThickness, transformFurniture, withFloorContents } from './editor.js';
 import './styles.css';
 import './game.css';
 import './interface.css';
@@ -466,7 +466,7 @@ export default function App({workspace,notify,toast,setToast}) {
     if(marqueeRef.current){
       const m=marqueeRef.current,rect=boxFromPoints(m.start,m.end);
       const next=rect.width>3||rect.height>3?mergeSelection(m.base,selectInBox(mode==='build'?visibleHome:activeHome,rect,mode)):m.base;
-      setSelection(next);setSelected(next.items.length===1&&!next.boundary&&!next.walls.length&&!next.sections.length?next.items[0]:null);setSelectedWall(next.sections.length===1?`section:${next.sections[0]}`:next.boundary&&!next.walls.length?'boundary':next.walls.length===1&&!next.boundary?next.walls[0]:null);
+      setSelection(next);setSelected(next.items.length===1&&!next.boundary&&!next.walls.length&&!next.sections.length?next.items[0]:null);setSelectedWall(next.sections.length===1?`section:${next.sections[0]}`:next.boundary&&!next.walls.length?'boundary':next.walls.length===1&&selectionCount(next)===1?next.walls[0]:null);
       marqueeRef.current=null;setMarquee(null);return;
     }
     if((tool==='polygon'||tool==='fence')&&polygonDraft.current.length)return;
@@ -501,6 +501,7 @@ export default function App({workspace,notify,toast,setToast}) {
   };
   const startGroupDrag=(e,next=selection)=>{
     if(e.button!==0||tool!=='select'||mode==='explore'||!editable)return;
+    next=withFloorContents(home,next);
     e.stopPropagation();setSelection(next);setPreview(null);
     setDraggedObjects([...next.items,...(next.stairs||[])]);
     if(mode==='build'){const floor=floorAtPoint(home,pointFromEvent(e));if(floor)setActiveLevel(floor.level);}
@@ -526,7 +527,7 @@ export default function App({workspace,notify,toast,setToast}) {
     setSelectedWall(null);
     if(e.shiftKey){toggleSelected('items',item.id);return;}
     setSelected(item.id);
-    if (item.locked) {setSelection({...emptySelection(),items:[item.id]});return;}
+    if (item.locked&&!(selection.items.includes(item.id)&&(selection.boundary||selection.sections?.length))) {setSelection({...emptySelection(),items:[item.id]});return;}
     startGroupDrag(e,selection.items.includes(item.id)?selection:{...emptySelection(),items:[item.id]});
   };
   const onDoorDown=(e,opening)=>{
@@ -545,12 +546,16 @@ export default function App({workspace,notify,toast,setToast}) {
     if(tool!=='select')return;
     e.stopPropagation();
     if(e.shiftKey){toggleSelected('openings',o.id);return;}
+    if(selection.openings.includes(o.id)&&selectionCount(selection)>1){setSelectedWall(null);setSelected(null);startGroupDrag(e,selection);return;}
     setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});
   };
   const startWallDrag = (e,wall,handle) => {
     if (e.button!==0 || mode!=='build' || !buildable) return;
     if (tool==='eraser') {e.stopPropagation();commitCanvasChange(e,h=>({...h,walls:h.walls.filter(w=>w.id!==wall.id)}));return;}
     if(tool!=='select')return;
+    if(handle===undefined&&!e.shiftKey&&selection.walls.includes(wall.id)&&selectionCount(selection)>1){
+      e.stopPropagation();setSelected(null);setSelectedWall(null);startGroupDrag(e,selection);return;
+    }
     if(handle===undefined){
       const p=pointFromEvent(e),distance=w=>Math.min(...dividerPolylines(w).flatMap(path=>path.slice(1).map((q,i)=>distanceToSegment(p,path[i],q))));
       const candidates=home.walls.map(w=>({wall:w,distance:distance(w)})).filter(hit=>hit.distance<12).sort((a,b)=>a.distance-b.distance);
@@ -585,7 +590,7 @@ export default function App({workspace,notify,toast,setToast}) {
     if(typeof handle!=='number'){
       if(sectionId){
         if(e.shiftKey){toggleSelected('sections',sectionId);return;}
-        startGroupDrag(e,{...emptySelection(),sections:[sectionId]});return;
+        startGroupDrag(e,selection.sections?.includes(sectionId)||selection.boundary?selection:{...emptySelection(),sections:[sectionId]});return;
       }
       const next=e.shiftKey?{...selection,boundary:!selection.boundary}:selection.boundary?selection:{...emptySelection(),boundary:true};
       if(e.shiftKey){setSelection(next);return;}
@@ -640,8 +645,8 @@ export default function App({workspace,notify,toast,setToast}) {
     const p=pointFromEvent(e),sections=getSections(home);
     const section=[...sections].reverse().find(s=>pointInPolygon(p,s.points)||s.points.some((a,i)=>distanceToSegment(p,a,s.points[(i+1)%s.points.length])<12));
     if(!section)return;
-    setSelection({...emptySelection(),sections:[section.id]});setSelectedWall(`section:${section.id}`);setSelected(null);
-    setFloorContext({sectionId:section.id,x:Math.max(8,Math.min(e.clientX,window.innerWidth-235)),y:Math.max(8,Math.min(e.clientY,window.innerHeight-105))});
+    setSelection(withFloorContents(home,{...emptySelection(),sections:[section.id]}));setSelectedWall(`section:${section.id}`);setSelected(null);
+    setFloorContext({sectionId:section.id,x:Math.max(8,Math.min(e.clientX,window.innerWidth-235)),y:Math.max(8,Math.min(e.clientY,window.innerHeight-160))});
   };
   const interact = useCallback(() => {
     const h=latest.current.home, p=latestPoint.current;
@@ -714,7 +719,7 @@ export default function App({workspace,notify,toast,setToast}) {
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'&&page==='home'&&mode!=='explore'){
         e.preventDefault();if(tool!=='select')return;
         const scope=mode==='build'?visibleHome:activeHome;
-        e.preventDefault();setTool('select');setSelectedWall(null);setSelected(null);setSelection({boundary:false,sections:mode==='build'?scope.sections.map(s=>s.id):[],walls:mode==='build'?scope.walls.map(w=>w.id):[],items:scope.items.filter(i=>!i.locked).map(i=>i.id),openings:mode==='build'?scope.openings.map(o=>o.id):[],stairs:(scope.stairs||[]).map(s=>s.id)});
+        e.preventDefault();setTool('select');setSelectedWall(null);setSelected(null);setSelection(withFloorContents(scope,{boundary:false,sections:mode==='build'?scope.sections.map(s=>s.id):[],walls:mode==='build'?scope.walls.map(w=>w.id):[],items:scope.items.filter(i=>!i.locked).map(i=>i.id),openings:mode==='build'?scope.openings.map(o=>o.id):[],stairs:(scope.stairs||[]).map(s=>s.id)}));
       }
       if(e.key.toLowerCase()==='v'&&!e.ctrlKey&&!e.metaKey&&mode!=='explore')setTool('select');
       if(e.key==='Escape'){setFloorContext(null);setSelected(null);setSelectedBlueprint(null);setSelectedWall(null);setSelection(emptySelection());setTool('select');polygonDraft.current=[];setStroke([]);marqueeRef.current=null;setMarquee(null);dragging.current=null;setPreview(null);setDraggedObjects([]);}
@@ -824,7 +829,7 @@ export default function App({workspace,notify,toast,setToast}) {
   const sceneHome=mode==='build'?visibleHome:activeHome;
   const sceneItems=sceneHome.items.map(i=>preview?.id===i.id?{...i,...preview}:i);
   const sceneObjects=orderedObjects({...sceneHome,items:sceneItems},{useLayers:mode!=='build',includeWalls:mode==='decorate'}).sort((a,b)=>Number(draggedObjects.includes(a.object.id))-Number(draggedObjects.includes(b.object.id)));
-  const selectedStair=(visibleHome.stairs||[]).find(s=>selection.stairs?.length===1&&selection.stairs[0]===s.id);
+  const selectedStair=selectionCount(selection)===1?(visibleHome.stairs||[]).find(s=>selection.stairs?.length===1&&selection.stairs[0]===s.id):null;
   const blueprint=(visibleHome.blueprints||[]).find(b=>b.id===selectedBlueprint);
   const groupCount=selectionCount(selection);
   const selectionGap=mode==='build'&&(selection.boundary||selection.sections?.length)?22:12;
@@ -859,6 +864,14 @@ export default function App({workspace,notify,toast,setToast}) {
     drawing.current=null;polygonDraft.current=[];setStroke([]);setPreview(null);setDraftFloor(null);setTool('select');setSelected(null);setSelectedWall(null);setSelection(emptySelection());setSelectedBlueprint(reference.id);
   };
   const chooseTool=id=>{setSelectedBlueprint(null);setFloorContext(null);setMeasurementEdit(null);setTool(id);polygonDraft.current=[];drawing.current=null;dragging.current=null;marqueeRef.current=null;setMarquee(null);setPreview(null);setDraggedObjects([]);setStroke([]);if(id!=='select'){setSelection(emptySelection());setSelected(null);setSelectedWall(null);}};
+  const selectWholeFloor=sectionId=>{
+    const sections=getSections(home),section=sections.find(s=>s.id===sectionId);if(!section)return;
+    const level=section.level??objectFloorLevel(home,section.points[0]);
+    const ids=sections.filter(s=>(s.level??objectFloorLevel(home,s.points[0]))===level).map(s=>s.id);
+    chooseTool('select');setSelected(null);setSelectedWall(null);
+    if(level!=null)setActiveLevel(level);
+    setSelection(withFloorContents(home,{...emptySelection(),sections:ids}));
+  };
   const toolAction=action=>{
     if(!editable)return;
     if(action==='delete'){removeSelected();return;}
@@ -919,14 +932,15 @@ export default function App({workspace,notify,toast,setToast}) {
           <g ref={groupRef} transform={`translate(${camera.x+540*(1-zoom)} ${camera.y+385*(1-zoom)}) scale(${zoom}) translate(${floorShift.x} ${floorShift.y})`}>
             {mode==='build'?<BuildPlans home={visibleHome} showArchitecture={false} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false}/>}
             {mode==='build'&&<CanvasBlueprints home={visibleHome} selected={selectedBlueprint} interactive={tool==='select'&&buildable} onPointerDown={startBlueprintDrag}/>}
-            {mode==='build'&&tool==='select'&&buildable&&!selectedBlueprint&&<FloorEdgeTargets home={visibleHome} onResize={startFloorEdgeResize}/>}
-            <g className="decoration-layer">{sceneObjects.map(({kind,object:item},itemIndex)=>kind==='walls'?<TopDownInteriorWalls key={item.id} home={activeHome}/>:kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} stepsOnly={mode==='decorate'&&sceneObjects.some(({kind:otherKind,object:other},otherIndex)=>otherIndex>itemIndex&&otherKind==='stair'&&Math.hypot((other.x||0)-(item.x||0),(other.y||0)-(item.y||0))<3)} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={e=>onItemDown(e,item)}/>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${furnitureAngle(item)}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
+            {mode==='build'&&tool==='select'&&buildable&&!selectedBlueprint&&!selection.boundary&&selection.sections.length<2&&<FloorEdgeTargets home={visibleHome} onResize={startFloorEdgeResize}/>}
+            <g className="decoration-layer">{sceneObjects.map(({kind,object:item},itemIndex)=>kind==='walls'?<TopDownInteriorWalls key={item.id} home={activeHome}/>:kind==='stair'?(mode!=='build'&&<StairObject key={item.id} stair={item} decorated stepsOnly={mode==='decorate'&&sceneObjects.some(({kind:otherKind,object:other},otherIndex)=>otherIndex>itemIndex&&otherKind==='stair'&&Math.hypot((other.x||0)-(item.x||0),(other.y||0)-(item.y||0))<3)} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>):mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={e=>onItemDown(e,item)}/>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${furnitureAngle(item)}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
                 <g transform={`scale(${item.flipped?-1:1} 1)`}><TopDownFurniture item={item} type={item.type} finish={item.finish} custom={home.custom.find(c=>c.id===item.type)}/></g>
                 {tool==='select'&&mode==='decorate'&&selected===item.id&&groupCount<=1&&<FurnitureSelection item={item} onResize={(e,i)=>{if(tool!=='select'||i.locked)return;e.stopPropagation();setDraggedObjects([i.id]);const p=pointFromEvent(e);dragging.current={id:i.id,resize:true,scale:i.scale,center:{x:i.x,y:i.y},distance:Math.max(1,Math.hypot(p.x-i.x,p.y-i.y))};svgRef.current.setPointerCapture(e.pointerId);}}/>}
               </g>)}</g>
 
             {mode==='build'&&<BuildPlans home={visibleHome} architectureOnly dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} onWallDown={startWallDrag} onOpeningDown={onPlanOpeningDown} onDimensionEdit={buildable?editMeasurement:undefined}/>}
             {!!stroke.length&&<g pointerEvents="none">{tool==='fence'?<g opacity=".65"><Fence item={{points:stroke}}/>{stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r="4" fill="#fffdf1" stroke="#5d7e48"/>)}{stroke.length>1&&<Dimension a={stroke.at(-2)} b={stroke.at(-1)} live/>}</g>:['rectangle','ellipse','balcony'].includes(tool)&&stroke.length>1?<><path d={tool==='ellipse'?ellipsePath(stroke[0],stroke.at(-1)):'M'+rectangleFromPoints(stroke[0],stroke.at(-1)).map(p=>p.x+','+p.y).join(' L')+' Z'} fill="#f9fbef88" stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4"/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[0]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} live/><Dimension a={rectangleFromPoints(stroke[0],stroke.at(-1))[1]} b={rectangleFromPoints(stroke[0],stroke.at(-1))[2]} live/></>:<><path d={['wall','freeform','polygon'].includes(tool)?'M'+stroke.map(p=>p.x+','+p.y).join(' L'):smoothPath(stroke,tool==='boundary')} fill={['polygon','boundary'].includes(tool)?'#c1cda329':'none'} stroke="#7c9965" strokeWidth="3" strokeDasharray="7 4" strokeLinecap="round"/>{['wall','freeform'].includes(tool)&&stroke.length>1&&<Dimension a={stroke[0]} b={stroke.at(-1)} live/>}{tool==='polygon'&&stroke.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r={i===0?6:3} fill="#f9fbef" stroke="#7c9965" strokeWidth="1.5"/>)}</>}</g>}
+            {mode==='build'&&<><BlueprintStairReferences home={visibleHome} selected={selectedBlueprint}/><BuildStairs home={visibleHome} stairs={sceneObjects.filter(({kind})=>kind==='stair').map(({object})=>object)} onPointerDown={onStairDown}/></>}
             {mode==='decorate'&&<TopDownWallOverlay home={activeHome} onDoor={tool==='select'||!editable?o=>workspace.toggleDoor(o.doorIds||o.id):undefined} onDoorPointerDown={onDoorDown}/>}
             {tool==='select'&&groupBounds&&groupCount>0&&!singleFurnitureSelection&&!(mode==='build'&&groupCount===1&&selection.walls.length===1)&&<g className="group-selection"><rect {...groupBounds} rx="3" fill="none" stroke="#fffdf1" strokeWidth="5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents="none"/><rect {...groupBounds} rx="3" fill="none" stroke="#5d7e48" strokeWidth="2.2" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" pointerEvents={openingSelectionOnly?'none':'stroke'} onPointerDown={openingSelectionOnly?undefined:e=>startGroupDrag(e)}/>
               {[[groupBounds.x,groupBounds.y],[groupBounds.x+groupBounds.width,groupBounds.y],[groupBounds.x+groupBounds.width,groupBounds.y+groupBounds.height],[groupBounds.x,groupBounds.y+groupBounds.height]].map(([x,y],i)=><g key={i} className={canResizeOutline?'selection-box-resize-handle':undefined} aria-label={canResizeOutline?`Resize outline width and height ${i+1}`:undefined} pointerEvents={canResizeOutline?'all':'none'} style={canResizeOutline?{cursor:gameCursor(i%2===0?'nwse-resize':'nesw-resize')}:undefined} onPointerDown={canResizeOutline?e=>startOutlineBoxResize(e,i):undefined}>
@@ -959,7 +973,7 @@ export default function App({workspace,notify,toast,setToast}) {
         {!floorOverview&&<p className="canvas-touch-hint" aria-label="Canvas touch controls">Two fingers to move the view</p>}
         {mode==='build'&&tool==='select'&&selectedFloorSections.length>0&&<div className="wall-inspector floor-area-inspector" role="region" aria-label="Floor area settings"><strong>Floor area</strong><label><input type="checkbox" checked={selectedFloorSections.every(s=>s.open)} onChange={e=>{const open=e.target.checked;commit(h=>({...h,sections:h.sections.map(s=>selectedFloorSections.some(t=>t.id===s.id)?{...s,open}:s)}));}}/>Open area (no outside walls)</label><small>Keep the floor. Add wooden fences in Furnish.</small></div>}
         {mode==='build'&&selectedWallData&&tool==='select'&&<div className="wall-inspector" role="region" aria-label="Wall settings"><strong>Wall settings</strong><label>Width <input type="range" min="3" max="20" step="1" value={selectedWallData.thickness||7} onChange={e=>commit(h=>setWallThickness(h,selectedWallData.id,e.target.value))}/><span>{selectedWallData.thickness||7}</span></label><button onClick={()=>commit(h=>setWallThickness(h,selectedWallData.id,7))}>Reset default</button></div>}
-        {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag a floor edge or box corner to resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':selectedWallData?'Align ends with walls or the fine grid; Shift straightens; Alt moves freely':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
+        {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag selected contents to move; box corners resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':selectedWallData?'Align ends with walls or the fine grid; Shift straightens; Alt moves freely':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
       </section>
 
       {mode!=='build'&&<LayersPanel home={activeHome} level={activeLevel} open={layersOpen} onClose={()=>setPanelOpen(false)} onPanelChange={openPanel} selectedIds={[...new Set([...selection.items,...(selection.stairs||[]),...(selected?[selected]:[])])]} onSelect={selectLayer} onMove={moveDrawerLayer} canEdit={editable} canBuild={buildable}/>}
@@ -995,7 +1009,7 @@ export default function App({workspace,notify,toast,setToast}) {
     <div className="game-social" role="group" aria-label="Project sharing"><SketchFrame/><button title="Share project" aria-label="Share project" onClick={openInvite}><GameIcon kind="invite"/><span>Invite</span></button></div>
 
     <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={handleUpload}/>
-    {floorContext&&<div className="floor-context-menu" role="menu" aria-label="Floor-plan section" style={{left:floorContext.x,top:floorContext.y}}><SketchFrame/><span>Floor-plan section</span><button role="menuitem" onClick={()=>{chooseTool('select');setFloorContext(null);}}>Select & resize<span>V</span></button><button role="menuitem" onClick={()=>{commit(h=>deleteSelection(h,{...emptySelection(),sections:[floorContext.sectionId]}));setFloorContext(null);setSelection(emptySelection());setSelectedWall(null);}}>Delete floor-plan section<kbd>⌫</kbd></button></div>}
+    {floorContext&&<div className="floor-context-menu" role="menu" aria-label="Floor-plan section" style={{left:floorContext.x,top:floorContext.y}}><SketchFrame/><span>Floor-plan section</span><button role="menuitem" onClick={()=>{chooseTool('select');setFloorContext(null);}}>Select & resize<span>V</span></button><button role="menuitem" onClick={()=>selectWholeFloor(floorContext.sectionId)}>Select whole floor</button><button role="menuitem" onClick={()=>{commit(h=>deleteSelection(h,{...emptySelection(),sections:[floorContext.sectionId]}));setFloorContext(null);setSelection(emptySelection());setSelectedWall(null);}}>Delete floor-plan section<kbd>⌫</kbd></button></div>}
     {toast&&<div className="toast" role="status"><LeafIcon size={17}/><span>{toast}</span><button aria-label="Dismiss notification" onClick={()=>setToast('')}><X size={14}/></button></div>}
 
     {modal==='rename'&&<Modal title="Name your project" eyebrow="A PLACE OF YOUR OWN" onClose={closeModal}><form onSubmit={e=>{e.preventDefault();if(!formName.trim())return;commit(h=>({...h,name:formName.trim().slice(0,80)}));setModal(null);}}><label className="form-label">Project name<input autoFocus maxLength={80} required value={formName} onChange={e=>setFormName(e.target.value)}/></label><button className="button primary full-width" disabled={!formName.trim()}><Check size={17}/>Save name</button></form></Modal>}

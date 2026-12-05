@@ -47,9 +47,23 @@ export function selectInBox(home,rect,mode='build'){
   }
   s.items=home.items.filter(i=>!i.locked&&(i.type==='fence'?fenceWorldPoints(i).some((p,n,ps)=>contains(rect,p)||n>0&&segmentMeetsBox(ps[n-1],p,rect)):contains(rect,i))).map(i=>i.id);
   s.stairs=(home.stairs||[]).filter(i=>contains(rect,i)).map(i=>i.id);
-  return s;
+  return withFloorContents(home,s);
 }
 export function mergeSelection(a,b){return {boundary:a.boundary||b.boundary,sections:[...new Set([...(a.sections||[]),...(b.sections||[])])],walls:[...new Set([...a.walls,...b.walls])],items:[...new Set([...a.items,...b.items])],openings:[...new Set([...a.openings,...b.openings])],stairs:[...new Set([...(a.stairs||[]),...(b.stairs||[])])]};}
+// Selecting an area selects the same belongings that move with that area,
+// including locked/overhanging pieces. Neighboring areas keep their ownership.
+export function withFloorContents(home,selection){
+  if(!selection.boundary&&!selection.sections?.length)return selection;
+  const ids=selection.boundary?getSections(home).map(section=>section.id):selection.sections;
+  const {ownerOf}=floorSectionOwners(home,ids),selected=new Set(ids);
+  const owns=object=>selection.boundary||selected.has(ownerOf(object)?.id);
+  const add=(kind,objects)=>[...new Set([...(selection[kind]||[]),...objects.map(object=>object.id)])];
+  return {...selection,
+    walls:add('walls',home.walls.filter(wall=>owns(wallOwnerPoint(wall)))),
+    items:add('items',home.items.filter(owns)),openings:add('openings',home.openings.filter(owns)),
+    stairs:add('stairs',(home.stairs||[]).filter(owns)),
+  };
+}
 export function selectionBounds(home,s,mode='build'){
   const points=[];
   if(s.boundary)points.push(...home.boundary);
@@ -61,7 +75,7 @@ export function selectionBounds(home,s,mode='build'){
     for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]])points.push({x:stair.x+(x*Math.cos(r)-y*Math.sin(r))*scale,y:stair.y+(x*Math.sin(r)+y*Math.cos(r))*scale});
   }
   for(const i of home.items)if(s.items.includes(i.id)){
-    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?furniturePlanBounds(i.type,i):furnitureVisualBounds(i.type,i),angle=furnitureAngle(i)*Math.PI/180;
+    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?furniturePlanBounds(i.type,i,home.custom?.find(custom=>custom.id===i.type)):furnitureVisualBounds(i.type,i),angle=furnitureAngle(i)*Math.PI/180;
     for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]])points.push({x:i.x+(x*Math.cos(angle)-y*Math.sin(angle))*i.scale,y:i.y+(x*Math.sin(angle)+y*Math.cos(angle))*i.scale});
   }
   if(!points.length)return null;
@@ -86,7 +100,11 @@ export function setWallThickness(home,id,value){
 export function moveSelection(home,s,delta){
   home=withFloorOrigins(home);
 if(s.boundary)return {...home,boundary:home.boundary.map(p=>shifted(p,delta)),sections:getSections(home).map(section=>({...section,points:section.points.map(p=>shifted(p,delta))})),outlines:floorOutlines(home).map(r=>r.map(p=>shifted(p,delta))),holes:(home.holes||[]).map(r=>r.map(p=>shifted(p,delta))),walls:home.walls.map(w=>withDividerPoints(w,w.points.map(p=>shifted(p,delta)))),stairs:(home.stairs||[]).map(i=>shifted(i,delta)),items:home.items.map(i=>shifted(i,delta)),openings:home.openings.map(o=>shifted(o,delta)),...(home.roomDecor?{roomDecor:home.roomDecor.map(r=>shifted(r,delta))}:{})};
-  if(s.sections?.length)return transformFloorSections(home,s.sections,p=>shifted(p,delta),true);
+  if(s.sections?.length){
+    const {ownerOf}=floorSectionOwners(home,s.sections),chosen=new Set(s.sections);
+    const extraWalls=home.walls.filter(wall=>s.walls.includes(wall.id)&&!chosen.has(ownerOf(wallOwnerPoint(wall))?.id)).map(wall=>wall.id);
+    return transformFloorSections(detachJoins(home,extraWalls),s.sections,p=>shifted(p,delta),true,s);
+  }
   home=detachJoins(home,s.walls);
   const moveObject=i=>({...shifted(i,delta),level:objectFloorLevel(home,i)});
   return {...home,walls:home.walls.map(w=>s.walls.includes(w.id)?withDividerPoints(w,w.points.map(p=>shifted(p,delta))):w),stairs:(home.stairs||[]).map(i=>s.stairs?.includes(i.id)?moveObject(i):i),items:home.items.map(i=>s.items.includes(i.id)?moveObject(i):i),openings:home.openings.map(o=>{
@@ -160,16 +178,12 @@ export function moveVertex(home,wallId,index,target,{snap=true,straighten=false,
   return sectionId?normalizePlan(changed):changed;
 }
 const belongs=(p,section)=>pointInPolygon(p,section.points)||section.points.some((a,i)=>distanceToSegment(p,a,section.points[(i+1)%section.points.length])<.1);
-function transformFloorSections(home,ids,transform,snap=false){
-  // Capture legacy guide alignment BEFORE changing a source's bounds, too.
-  home=linkFloorBlueprints(withFloorOrigins(home));
+const wallOwnerPoint=wall=>{
+  const path=dividerPolylines(wall)[0]||wall.points,a=path[0],b=path[1]||a;
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,...(wall.level!=null?{level:wall.level}:{})};
+};
+function floorSectionOwners(home,ids){
   const originals=getSections(home),chosen=originals.filter(s=>ids.includes(s.id)),stationary=originals.filter(s=>!ids.includes(s.id));
-  const transformed=chosen.map(s=>{const next={...s,points:s.points.map(transform)};return snap?snapSection(next,stationary):next;});
-  // Keep the source shape intact. Union rendering hides overlaps, while the
-  // stationary sections come first and retain ownership of shared dividers.
-  const moved=transformed;
-  // Carry belongings with the selected section; generated seams are rebuilt
-  // from the new layout rather than dragged as loose wall objects.
   const ownerOf=p=>{
     const level=p.level??objectFloorLevel(home,p),candidates=[...stationary,...chosen].filter(section=>(section.level??objectFloorLevel(home,section.points[0]))===level);
     const inside=candidates.find(section=>pointInPolygon(p,section.points)&&!section.points.some((a,i)=>distanceToSegment(p,a,section.points[(i+1)%section.points.length])<.1));
@@ -182,18 +196,42 @@ function transformFloorSections(home,ids,transform,snap=false){
       return !best||distance<best.distance?{section,distance}:best;
     },null)?.section;
   };
+  return {originals,chosen,stationary,ownerOf};
+}
+function transformFloorSections(home,ids,transform,snap=false,selection=emptySelection()){
+  // Capture legacy guide alignment BEFORE changing a source's bounds, too.
+  home=linkFloorBlueprints(withFloorOrigins(home));
+  const {chosen,stationary,ownerOf}=floorSectionOwners(home,ids);
+  let transformed=chosen.map(s=>({...s,points:s.points.map(transform)}));
+  let correction={x:0,y:0},nearest=Infinity;
+  if(snap){
+    // A group gets one snap translation. Snapping each area separately tears
+    // apart a selected floor and changes the spacing between its belongings.
+    for(const section of transformed){
+      const snapped=snapSection(section,stationary),dx=snapped.points[0].x-section.points[0].x,dy=snapped.points[0].y-section.points[0].y,distance=Math.hypot(dx,dy);
+      if(distance>.00001&&distance<nearest){nearest=distance;correction={x:dx,y:dy};}
+    }
+    if(nearest<Infinity)transformed=transformed.map(section=>({...section,points:section.points.map(p=>shifted(p,correction))}));
+  }
+  // Keep the source shape intact. Union rendering hides overlaps, while the
+  // stationary sections come first and retain ownership of shared dividers.
+  const moved=transformed;
   const carry=(p,section)=>{
     if(!section||!ids.includes(section.id))return p;
     const before=transform(section.points[0]),after=transformed.find(s=>s.id===section.id).points[0],q=transform(p);
     return {...p,x:q.x+after.x-before.x,y:q.y+after.y-before.y};
   };
-  const movePoint=p=>carry(p,ownerOf(p));
-  const moveWall=wall=>{
-    const path=dividerPolylines(wall)[0]||wall.points,a=path[0],b=path[1]||a;
-    const owner=ownerOf({x:(a.x+b.x)/2,y:(a.y+b.y)/2,...(wall.level!=null?{level:wall.level}:{})});
-    return owner&&ids.includes(owner.id)?withDividerPoints(wall,wall.points.map(p=>carry(p,owner))):wall;
+  const movePoint=(p,kind)=>{
+    const owner=ownerOf(p);
+    if(owner&&ids.includes(owner.id))return carry(p,owner);
+    return selection[kind]?.includes(p.id)?{...p,...shifted(transform(p),correction)}:p;
   };
-  const next=normalizePlan({...home,sections:[...stationary,...moved],walls:home.walls.filter(w=>w.source!=='join').map(moveWall),stairs:(home.stairs||[]).map(movePoint),items:home.items.map(movePoint),openings:home.openings.map(movePoint),...(home.roomDecor?{roomDecor:home.roomDecor.map(movePoint)}:{})});
+  const moveWall=wall=>{
+    const owner=ownerOf(wallOwnerPoint(wall));
+    if(owner&&ids.includes(owner.id))return withDividerPoints(wall,wall.points.map(p=>carry(p,owner)));
+    return selection.walls.includes(wall.id)?withDividerPoints(wall,wall.points.map(p=>shifted(transform(p),correction))):wall;
+  };
+  const next=normalizePlan({...home,sections:[...stationary,...moved],walls:home.walls.filter(w=>w.source!=='join').map(moveWall),stairs:(home.stairs||[]).map(p=>movePoint(p,'stairs')),items:home.items.map(p=>movePoint(p,'items')),openings:home.openings.map(p=>movePoint(p,'openings')),...(home.roomDecor?{roomDecor:home.roomDecor.map(p=>movePoint(p))}:{})});
   const levels=new Map(next.sections.map(section=>[section.id,section.level]));
   const restoreOwners=(before,after)=>{
     const owners=new Map(before.map(object=>[object.id,ownerOf(object)]));

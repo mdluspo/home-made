@@ -3,7 +3,7 @@ import {distanceToSegment,floorOutlines} from './model.js';
 import {dividerPolylines} from './dividers.js';
 import {enclosedSpans} from './architecture.js';
 import {connectedDividerGroups,openDoorDividerEdges} from './doors.js';
-import {adjacentDoors,DOOR_PAIR_GAP,DOOR_SWING_ANGLE,DOOR_WIDTH} from './doorways.js';
+import {adjacentDoors,doorDisplayHeights,DOOR_PAIR_GAP,DOOR_SWING_ANGLE,DOOR_WIDTH} from './doorways.js';
 
 export const WALL_HEIGHT=70,CUTAWAY_HEIGHT=0;
 const EPS=.00001;
@@ -77,12 +77,11 @@ function openingCutout(surface,opening){
   const across=[-s+c*d[0],c*d[1],c*d[2]+s*opening.x-c*opening.y];
   const elevation=[d[0],d[1]-1,d[2]],half=opening.thickness/2+1;
   const side=Math.abs(c)<.15;
-  // A closed edge-on door is shown as its compact top section. Its cutout must
-  // match that section too, rather than leaving a full-height empty slit below
-  // a short leaf. Opening the door restores the complete physical doorway.
-  const compactDoor=side&&opening.type==='door'&&!opening.open&&opening.height>18;
-  const bottom=compactDoor?Math.max(0,opening.height-11):opening.height>18?(opening.type==='window'?12:-1):-10;
-  const top=opening.height>18?(side?opening.height+1:opening.height-8):12;
+  // Match the compact closed marker at its plan position, not a raised slit
+  // at the top of the wall. An open door keeps the full physical doorway.
+  const display=doorDisplayHeights(opening);
+  const bottom=display.compact?-1:opening.height>18?(opening.type==='window'?12:-1):-10;
+  const top=display.compact?display.frame+1:opening.height>18?(side?opening.height+1:opening.height-8):12;
   const above=(plane,min)=>[plane[0],plane[1],plane[2]-min];
   const below=(plane,max)=>[-plane[0],-plane[1],max-plane[2]];
   let cutout=surface.original;
@@ -187,7 +186,7 @@ function sideDoorVisibility(mesh,opening){
   const hosts=mesh.projectedEdges.filter(edge=>edge===host||host.wallId&&edge.wallId===host.wallId&&onHostLine(edge.a)&&onHostLine(edge.b));
   const chosen=new Set(hosts),others=wallSurfaces(mesh.projectedEdges.filter(edge=>!chosen.has(edge)));
   const angle=(opening.angle||0)*Math.PI/180,half=(opening.doorSpan||42)/2+4;
-  const portal={a:{x:opening.x-Math.cos(angle)*half,y:opening.y-Math.sin(angle)*half},b:{x:opening.x+Math.cos(angle)*half,y:opening.y+Math.sin(angle)*half},height:opening.height,thickness:opening.thickness+4};
+  const portal={a:{x:opening.x-Math.cos(angle)*half,y:opening.y-Math.sin(angle)*half},b:{x:opening.x+Math.cos(angle)*half,y:opening.y+Math.sin(angle)*half},height:doorDisplayHeights(opening).frame,thickness:opening.thickness+4};
   const hostSurfaces=wallSurfaces(hosts),portalSurfaces=wallSurfaces([portal]);
   const region=hostSurfaces.length&&portalSurfaces.length?snapped(clipping.intersection(clipping.union(...hostSurfaces.map(s=>s.original)),clipping.union(...portalSurfaces.map(s=>s.original)))):[];
   const result={region,others};cache.set(opening.id,result);return result;
@@ -199,8 +198,10 @@ export function openingOccluders(mesh,opening,{leaf=false,hingeAlong=-20,leafLen
   const angle=(opening.angle||0)*Math.PI/180,side=Math.abs(Math.cos(angle))<.15;
   const leafAngle=angle+(leaf&&opening.open?swing*Math.PI/180:0);
   const x=opening.x+(leaf?hingeAlong*Math.cos(angle):0),y=opening.y+(leaf?hingeAlong*Math.sin(angle):0);
+  const display=doorDisplayHeights(opening);
   let plane;
-  if(opening.height<=18)plane=[0,1,0];
+  if(display.compact)plane=[0,1,leaf?display.leaf:display.frame];
+  else if(opening.height<=18)plane=[0,1,0];
   else if(side&&opening.type==='window')plane=[0,1,opening.height];
   else if(side&&leaf&&!opening.open)plane=[0,0,Math.max(y,y+leafLength*Math.sin(leafAngle))];
   else if(side&&!(leaf&&opening.open))plane=[0,0,opening.y+Math.max(21,(opening.doorSpan||42)/2)];

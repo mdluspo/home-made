@@ -29,18 +29,24 @@ function PlanStairReferences({arrivals}){
   if(!arrivals.length)return null;
   return <g className="previous-floor-reference" opacity=".28" pointerEvents="none" aria-label="Arriving stairs reference">
     <title>Stairs reaching this level — reference only</title>
-    {arrivals.map(({stair,fromLevel})=><g key={stair.id} data-source-level={fromLevel} data-stair-id={stair.id} transform={`translate(${stair.x} ${stair.y}) rotate(${stair.rotation||0}) scale(${stair.scale||1})`}><StairArt stair={stair}/></g>)}
+    {arrivals.map(({stair,fromLevel})=><g key={stair.id} data-source-level={fromLevel} data-stair-id={stair.id} transform={`translate(${stair.x} ${stair.y}) rotate(${stair.rotation||0}) scale(${stair.scale||1})`}><StairArt stair={stair} planBackdrop/></g>)}
   </g>;
 }
-export function BuildPlans({home,draftLevel,draft,architectureOnly=false,showArchitecture=true,...planProps}){
+export function BuildStairs({home,stairs=home.stairs||[],onPointerDown}){
+  const arrivals=useMemo(()=>floorDescriptors(home).flatMap(floor=>stairArrivals(home,floor.level)),[home]);
+  return <g className="build-stair-overlay">
+    <PlanStairReferences arrivals={arrivals}/>
+    {stairs.map(stair=><StairObject key={stair.id} stair={stair} planBackdrop onPointerDown={onPointerDown}/>)}
+  </g>;
+}
+export function BuildPlans({home,architectureOnly=false,showArchitecture=true,...planProps}){
   const floors=useMemo(()=>floorDescriptors(home),[home]);
   return <g className={architectureOnly?'build-plan-architecture':'build-plans'}>
     {!architectureOnly&&planProps.showGrid&&<PlanGrid/>}
     {floors.length?floors.map(f=>{
-      const floor=floorHome(home,f),arrivals=stairArrivals(home,f.level);
+      const floor=floorHome(home,f);
       return <g key={f.level} className="build-floor-plan" data-level={f.level}>
         <FloorPlan {...planProps} home={floor} showObjects={false} hideLevelLabels showGridBackdrop={false} showArchitecture={showArchitecture||architectureOnly} architectureOnly={architectureOnly}/>
-        {!architectureOnly&&<PlanStairReferences arrivals={arrivals}/>}
       </g>;
     }):<FloorPlan {...planProps} home={home} showObjects={false} hideLevelLabels showGridBackdrop={false} showArchitecture={showArchitecture||architectureOnly} architectureOnly={architectureOnly}/>}
   </g>;

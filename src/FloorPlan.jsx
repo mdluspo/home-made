@@ -1,4 +1,4 @@
-import React, { useId, useMemo } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { CATALOG, distanceToSegment, floorOutlines, getSections, homeSpawn, planArea, planToWorld, PLAN_UNIT, pointInHome, smoothPath } from './model.js';
 import { outlineCornerControls, outlineEdgeControls, outlineCorners } from './editor.js';
 import {gameCursor} from './cursors.js';
@@ -11,6 +11,7 @@ import {exteriorSegments} from './architecture.js';
 import {Fence} from './Fence.jsx';
 import {furnitureAngle} from './furnitureGeometry.js';
 import {furniturePlan,furniturePlanBounds} from './furniturePlan.js';
+import {measureStickerBounds} from './stickerBounds.js';
 import {PLAN_GRID_STEP,PLAN_GRID_GUIDE_STEP,PLAN_GRID_MAJOR_STEP} from './planGrid.js';
 
 const linePath = points => points.length ? 'M' + points.map(p => `${p.x},${p.y}`).join(' L') : '';
@@ -81,36 +82,46 @@ export function findRooms(home) {
 
 export function PlanFurniture({item:i,home,onPointerDown}){
   if(i.type==='fence')return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rotation||0}) scale(${i.scale||1})`} onPointerDown={e=>onPointerDown?.(e,i)}><g transform={`scale(${i.flipped?-1:1} 1)`}><Fence item={i} plan/></g></g>;
-  const builtin=CATALOG.find(c=>c.type===i.type),plan=builtin&&furniturePlan(i.type);
+  const builtin=CATALOG.find(c=>c.type===i.type),plan=builtin&&furniturePlan(i.type,i);
   if(plan)return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${furnitureAngle(i)}) scale(${i.scale||1})`} onPointerDown={e=>onPointerDown?.(e,i)}>
     <title>{builtin.name}</title>
-    <g transform={`scale(${i.flipped?-1:1} 1)`} stroke="#789961" strokeWidth=".85" strokeLinejoin="round" strokeLinecap="round">
+    <g stroke="#789961" strokeWidth=".85" strokeLinejoin="round" strokeLinecap="round">
       {plan.details.map((d,index)=><path key={index} d={d} fill="#f5f7eb" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
       <path className="plan-furniture-footprint" d={plan.silhouette} fill="transparent" fillRule="evenodd" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="all"/>
     </g>
   </g>;
-  const meta=builtin||home.custom?.find(c=>c.id===i.type),bounds=furniturePlanBounds(i.type,i);
+  return <PlanSticker item={i} meta={builtin||home.custom?.find(c=>c.id===i.type)} onPointerDown={onPointerDown}/>;
+}
+function PlanSticker({item:i,meta,onPointerDown}){
+  const [,refresh]=useState(0);
+  useEffect(()=>{
+    if(!meta?.src)return;
+    let active=true;measureStickerBounds(meta).then(()=>{if(active)refresh(value=>value+1);});
+    return()=>{active=false;};
+  },[meta]);
+  const bounds=furniturePlanBounds(i.type,i,meta);
   return <g className="plan-furniture plan-sticker" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${furnitureAngle(i)}) scale(${i.scale||1})`} onPointerDown={e=>onPointerDown?.(e,i)}>
-    <title>{meta?.name||'Sticker'} — image bounds at its saved position</title>
+    <title>{meta?.name||'Sticker'} — visible image bounds at its saved position</title>
     <rect {...bounds} rx="5" fill="transparent" stroke="#86a66f" strokeWidth="1.6" strokeDasharray="4 3" vectorEffect="non-scaling-stroke"/>
     <text x={bounds.x+bounds.width/2} y={bounds.y+bounds.height/2+3} textAnchor="middle" fontSize="9" fill="#76955f" pointerEvents="none">{meta?.name||'Sticker'}</text>
   </g>;
 }
 
 function PlanOpening({opening:o,onPointerDown}){
-  const span=o.windowSpan||o.doorSpan||42,half=span/2,paired=o.doorSpan>42;
+  const span=o.windowSpan||o.doorSpan||42,half=span/2,paired=o.doorSpan>42,jamb=paired?half+2:22;
   return <g className={`plan-opening plan-${o.type} ${paired?'double-door':''}`} transform={`translate(${o.x} ${o.y}) rotate(${o.angle||0})`} onPointerDown={e=>onPointerDown?.(e,o)}>
     <path d={`M-${half} 0h${span}`} stroke="#fbfaf2" strokeWidth="15"/>
-    {o.type==='door'?<g fill="none" stroke="#8b997a" strokeWidth="1.2">
-      {paired?<>
-        <path d={`M-${half} 0v-${half}M${half} 0v-${half}`} strokeWidth="2.4"/>
+    {o.type==='door'?<g fill="none" stroke="#8b997a" strokeWidth="1.1">
+      {/* Compact the swing into the room, but keep its hinge and the doorway
+          width fixed to the actual wall attachment. */}
+      <g className="plan-door-swing" transform="scale(1 .85)">{paired?<>
+        <path d={`M-${half} 0v-${half}M${half} 0v-${half}`} strokeWidth="2"/>
         <path d={`M-${half}-${half}A${half} ${half} 0 0 1 0 0M${half}-${half}A${half} ${half} 0 0 0 0 0`} strokeDasharray="3 2"/>
-        <path d={`M-${half+2}-7v14M${half+2}-7v14`} stroke="#65715b" strokeWidth="2.5"/>
       </>:<>
-        <path d="M-20 0v-40" strokeWidth="2.4"/>
+        <path d="M-20 0v-40" strokeWidth="2"/>
         <path d="M-20-40A40 40 0 0 1 20 0" strokeDasharray="3 2"/>
-        <path d="M-22-7v14M22-7v14" stroke="#65715b" strokeWidth="2.5"/>
-      </>}
+      </>}</g>
+      <path d={`M-${jamb}-5v10M${jamb}-5v10`} stroke="#65715b" strokeWidth="2"/>
     </g>:<path className="window-line" d={`M-${half} 0h${span}`} fill="none" stroke="#7e8b70" strokeWidth="1.6"/>}
   </g>;
 }
@@ -163,7 +174,7 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
       {dimensionRings.map((ring,ri)=>{const signed=ring.reduce((s,p,i)=>{const n=ring[(i+1)%ring.length];return s+p.x*n.y-n.x*p.y;},0);return ring.map((a,i)=>{const b=ring[(i+1)%ring.length],start=signed>=0?a:b,end=signed>=0?b:a;return ellipse&&i>1?null:<Dimension key={`${ri}-${i}`} a={start} b={end} onEdit={onDimensionEdit?e=>editLength(e,start,end):undefined}/>;});})}
       {rooms.map((room,i)=><g className="plan-room-label" key={i} transform={`translate(${room.x} ${room.y})`} pointerEvents="none"><text textAnchor="middle" y="-4" fontSize="10" fontWeight="600" letterSpacing="2">{`ROOM ${String(i+1).padStart(2,'0')}`}</text><text textAnchor="middle" y="15" fontSize="10" opacity=".65">{room.area.toFixed(1)} m²</text></g>)}
     </>}
-    {showObjects&&orderedObjects(home,{useLayers:false}).map(({kind,object})=>kind==='stair'?<StairObject key={object.id} stair={object} onPointerDown={onStairDown}/>:<PlanFurniture key={object.id} item={object} home={home} onPointerDown={onItemDown}/>)}
+    {showObjects&&orderedObjects(home,{useLayers:false}).filter(({kind})=>kind==='item').map(({object})=><PlanFurniture key={object.id} item={object} home={home} onPointerDown={onItemDown}/>)}
     </>}
     {showArchitecture&&<>
       <g className="joined-wall-network" fill="none" strokeLinejoin="round" strokeLinecap="round" pointerEvents="none">
@@ -192,6 +203,7 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
       return <g key={i}><title>{w.curved?'Drag to reshape. Alt: free adjustment.':'Drag to align with walls or the fine grid. Shift: keep straight. Alt: free adjustment.'}</title><circle className="divider-end-hit" data-wall-end={i===0?'start':w.curved&&i===1?'middle':'end'} cx={p.x} cy={p.y} r="11" fill="transparent" onPointerDown={e=>onWallDown?.(e,w,index)}/><circle className="plan-vertex" cx={p.x} cy={p.y} r="5" fill="#fffdf0" stroke="#5d7e48" strokeWidth="1.8" pointerEvents="none"/></g>;
     })}</g>)}
     </>}
+    {!architectureOnly&&showObjects&&<g className="plan-stair-overlay">{(home.stairs||[]).map(stair=><StairObject key={stair.id} stair={stair} planBackdrop onPointerDown={onStairDown}/>)}</g>}
     {!architectureOnly&&!hideLevelLabels&&<LevelLabels home={home}/>}
   </g>;
 }

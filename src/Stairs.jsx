@@ -7,10 +7,11 @@ const path = (points,close=true) => 'M'+points.map(p=>`${Number(p.x.toFixed(5))}
 const finite = (value,fallback) => Number.isFinite(value)?value:fallback;
 
 /** Local, unscaled art. The parent owns all placement transforms. */
-export function StairArt({stair,decorated=false,stepsOnly=false}) {
+export function StairArt({stair,decorated=false,stepsOnly=false,planBackdrop=false}) {
   const id='stair-shadow-'+useId().replace(/[^a-zA-Z0-9_-]/g,'');
   const mesh=stairGeometry(stair);
   if(!decorated)return <g className={`stair-art stair-outline stair-${mesh.kind}`} fill="none" stroke={GREEN} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" pointerEvents="none">
+    {planBackdrop&&<path className="stair-plan-backdrop" d={path(mesh.footprint)} fill="#fbfaf2" stroke="none"/>}
     {mesh.steps.map((step,i)=><path key={i} className="stair-plan-tread" d={path(step.points)} fill="none"/>)}
     <path className="stair-plan-boundary" d={path(mesh.footprint)} fill="none" strokeWidth="2"/>
   </g>;
@@ -71,7 +72,7 @@ export function StairGlyph({kind='straight',sideways=false}) {
 }
 
 /** Pointer callbacks receive (event, stair), matching furniture interactions. */
-export function StairObject({stair,decorated=false,stepsOnly=false,onPointerDown,selected=false,onResize,destinationLevel}) {
+export function StairObject({stair,decorated=false,stepsOnly=false,planBackdrop=false,onPointerDown,selected=false,onResize,destinationLevel}) {
   const b=stairBounds(stair,{decorated}),mesh=stairGeometry(stair);
   const scale=Number.isFinite(stair?.scale)&&stair.scale>0?stair.scale:1;
   const rotation=finite(stair?.rotation,0),raised=(p,z)=>projectStairPoint(p,z,rotation);
@@ -80,7 +81,7 @@ export function StairObject({stair,decorated=false,stepsOnly=false,onPointerDown
   return <g className={`stair-object${selected?' selected':''}`} data-stair-id={stair?.id} transform={`translate(${finite(stair?.x,0)} ${finite(stair?.y,0)}) rotate(${finite(stair?.rotation,0)}) scale(${scale})`} onPointerDown={e=>onPointerDown?.(e,stair)}>
     <path className="stair-hit-area" d={path(mesh.footprint)} fill="transparent" stroke="none" pointerEvents="all"/>
     {decorated&&<rect className="stair-raised-hit-area" {...b} fill="transparent" stroke="none" pointerEvents="all"/>}
-    <StairArt stair={stair} decorated={decorated} stepsOnly={stepsOnly}/>
+    <StairArt stair={stair} decorated={decorated} stepsOnly={stepsOnly} planBackdrop={planBackdrop}/>
     {decorated&&destinationLevel&&landing&&<g className="stair-destination" pointerEvents="none">
       <path d={path(landing.points.map(p=>raised(p,landing.z)))} fill="#f3e6c9" fillOpacity=".35" stroke="#6f805d" strokeWidth="1.5"/>
       <g transform={`translate(${label.x} ${label.y}) rotate(${-rotation})`}><text y="-17" textAnchor="middle" fontSize="9" fill="#526b41" paintOrder="stroke" stroke="#f8f5e5" strokeWidth="3" strokeLinejoin="round">To Level {destinationLevel}</text></g>

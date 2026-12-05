@@ -12,7 +12,7 @@ import {furniturePaintColor,materialColor} from './design.js';
 import {furnitureIllustration} from './FurnitureIllustrations.jsx';
 import {furnitureGeometry} from './furnitureGeometry.js';
 import {FurniturePerspective} from './FurniturePerspective.jsx';
-import {DOOR_SWING_ANGLE} from './doorways.js';
+import {doorDisplayHeights,DOOR_SWING_ANGLE} from './doorways.js';
 
 const pathOf=points=>'M'+points.map(p=>`${p.x},${p.y}`).join(' L');
 // Height always rises in screen Y; rotating a wall never rotates its verticals.
@@ -36,8 +36,8 @@ function SideDoorSlab({leaf,length,height,paired,closed=false}){
   const angle=(leaf.angle||0)*Math.PI/180,half=1.7;
   // In the closed edge-on view, height and door width project onto the same
   // screen axis. Drawing the entire vertical edge adds a wall-height-long
-  // wooden strip to a single leaf. Show its top section here, at the same
-  // physical hinge/width; opening it exposes the upright panel as usual.
+  // wooden strip to a single leaf. The compact closed marker stays at its
+  // plan hinge/width (height zero); opening reveals the full upright panel.
   if(closed)return <path className={paired?'side-door-top double-door-top':'side-door-top'} d={openingBand(leaf,0,length,height,half)} fill="#d8c29a" stroke="#827b5a" strokeWidth="1.2"/>;
   const normal=Math.cos(angle)>=0?half:-half;
   const face={...leaf,x:leaf.x-Math.sin(angle)*normal,y:leaf.y+Math.cos(angle)*normal};
@@ -56,7 +56,7 @@ function SideDoorSlab({leaf,length,height,paired,closed=false}){
   </>;
 }
 function SideDoor({opening:o,onDoor,mask,leafMask}){
-  const h=Math.max(8,o.height-9),half=o.thickness/2,paired=o.doorSpan>42,span=paired?o.doorSpan/2:20;
+  const {leaf:h,frame:frameHeight}=doorDisplayHeights(o),half=o.thickness/2,paired=o.doorSpan>42,span=paired?o.doorSpan/2:20;
   const leaves=(paired?[-1,1]:[-1]).map((side,i)=>{
     const hinge=openingPoint(o,side*span),length=paired?-side*span:40;
     return {side,length,index:i,leaf:{...o,...hinge,angle:(o.angle||0)+(o.open?-side*DOOR_SWING_ANGLE:0)}};
@@ -66,10 +66,10 @@ function SideDoor({opening:o,onDoor,mask,leafMask}){
   });
   const jamb=along=>{
     const across={...o,...openingPoint(o,along),angle:(o.angle||0)+90};
-    return <g key={along} className="side-door-jamb"><path d={openingFace(across,-half,half,o.open?0:h,o.height)} fill="#eee9d3" stroke="#748164" strokeWidth="1.3"/><path d={openingBand(o,along-1.5,along+1.5,o.height,half)} fill="#f2efdb" stroke="#748164" strokeWidth="1.3"/></g>;
+    return <g key={along} className="side-door-jamb"><path d={openingFace(across,-half,half,0,frameHeight)} fill="#eee9d3" stroke="#748164" strokeWidth="1.3"/><path d={openingBand(o,along-1.5,along+1.5,frameHeight,half)} fill="#f2efdb" stroke="#748164" strokeWidth="1.3"/></g>;
   };
   const back=(Math.sin((o.angle||0)*Math.PI/180)>0?-1:1)*(span+2);
-  const header=<path className="side-door-header" d={openingBand(o,-span-3.5,span+3.5,o.height,half)} fill="#f2efdb" stroke="#748164" strokeWidth="1.3"/>;
+  const header=<path className="side-door-header" d={openingBand(o,-span-3.5,span+3.5,frameHeight,half)} fill="#f2efdb" stroke="#748164" strokeWidth="1.3"/>;
   return <g className={`topdown-opening topdown-door side-opening${paired?' double-door':''}`} data-wall-height={o.height} data-plan-angle={o.angle||0} onPointerDown={e=>{e.stopPropagation();onDoor?.(o);}}>
     <g clipPath={mask} className="side-door-frame">{jamb(back)}</g>
     <g clipPath={mask}>
@@ -147,13 +147,12 @@ function RoomOpening({opening:o,height,onDoor,mask,leafMask,portalClip}){
 }
 
 function DoorControl({opening:o,onDoor,onPointerDown}){
-  const half=(o.doorSpan||42)/2,height=o.height>18?o.height:0;
+  const half=(o.doorSpan||42)/2,height=o.height>18?doorDisplayHeights(o).frame:0;
   let target=height?openingFace(o,-half,half,0,height):openingBand(o,-half,half,0,Math.max(5,o.thickness/2));
   if(height&&sideOpening(o)){
     // An edge-on panel has zero geometric width. Give it a real hit rectangle
     // as well as a non-scaling touch margin, so every side door is clickable.
-    const sill=o.open?0:Math.max(8,height-9);
-    const points=[-half,half].flatMap(x=>[openingPoint(o,x,sill),openingPoint(o,x,height)]),padding=Math.max(6,o.thickness/2);
+    const points=[-half,half].flatMap(x=>[openingPoint(o,x),openingPoint(o,x,height)]),padding=Math.max(6,o.thickness/2);
     const left=Math.min(...points.map(p=>p.x))-padding,right=Math.max(...points.map(p=>p.x))+padding,top=Math.min(...points.map(p=>p.y)),bottom=Math.max(...points.map(p=>p.y));
     target=pathOf([{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}])+' Z';
   }

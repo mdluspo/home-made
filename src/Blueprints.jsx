@@ -1,9 +1,10 @@
 import React,{useId,useLayoutEffect,useRef,useState} from 'react';
 import {ChevronDown,Trash2} from 'lucide-react';
 import {SketchFrame} from './SketchFrame.jsx';
-import {blueprintGeometry,blueprintSource} from './blueprints.js';
+import {blueprintGeometry,blueprintSource,blueprintStairs} from './blueprints.js';
 import {floorDescriptors} from './floors.js';
 import {floorOutlines} from './model.js';
+import {StairArt} from './Stairs.jsx';
 
 export function BlueprintIcon(){
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z" strokeDasharray="2 3"/><path d="M8 16V8h8v5h-4v3z"/></svg>;
@@ -24,6 +25,17 @@ export function CanvasBlueprints({home,selected,onPointerDown,interactive=true})
       <defs><clipPath id={clipId}><path d={`${d} ${occupied}`} clipRule="evenodd"/></clipPath></defs>
       {canDrag&&<><path className="blueprint-interior-hit" d={d} fill="transparent" clipPath={`url(#${clipId})`} pointerEvents="fill"/>
       <path className="blueprint-hit" d={d} fill="none" stroke="transparent" strokeWidth="16" vectorEffect="non-scaling-stroke" pointerEvents="stroke"/></>}
+    </g>;
+  })}</g>;
+}
+// Render separately from the dotted guide so reference stairs remain visible
+// above the plan's furniture, sticker markers and architecture passes.
+export function BlueprintStairReferences({home,selected}){
+  return <g className="blueprint-stair-references" pointerEvents="none">{(home.blueprints||[]).map(blueprint=>{
+    const stairs=blueprintStairs(home,blueprint);if(!stairs.length)return null;
+    return <g key={blueprint.id} data-blueprint-id={blueprint.id} opacity={selected===blueprint.id?'.8':'.6'} aria-label="Reference blueprint stairs">
+      <title>Reference stairs move with this blueprint. Real stairs stay on their floor.</title>
+      {stairs.map(stair=><g key={stair.id} data-source-stair-id={stair.id} transform={`translate(${stair.x} ${stair.y}) rotate(${stair.rotation||0}) scale(${stair.scale||1})`}><StairArt stair={stair} planBackdrop/></g>)}
     </g>;
   })}</g>;
 }

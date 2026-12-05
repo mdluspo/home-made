@@ -2,6 +2,17 @@
 export const MAX_PROJECT_BYTES=24*1024*1024;
 const uuid='[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 export const PROJECT_SHARE_CODE=/^[A-Za-z0-9]{8}$/;
+export function projectCodeFromInput(value){
+  const input=String(value||'').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').trim();
+  if(PROJECT_SHARE_CODE.test(input))return input;
+  let hash=input;
+  if(!/^#?s=/.test(input)){
+    try{const url=new URL(input);if(!['http:','https:'].includes(url.protocol))return '';hash=url.hash;}
+    catch{return '';}
+  }
+  const code=new URLSearchParams(hash.replace(/^#/, '')).get('s');
+  return PROJECT_SHARE_CODE.test(code||'')?code:'';
+}
 export const PROJECT_UPLOAD_PATH=new RegExp('^projects/(?:[A-Za-z0-9]{8}|'+uuid+')\\.json$');
 const shareId=new RegExp('^([a-z0-9-]{1,64})/((?:[A-Za-z0-9]{8}|'+uuid+'(?:-[A-Za-z0-9]{1,64})?)\\.json)$');
 
