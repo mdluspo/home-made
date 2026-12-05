@@ -690,3 +690,73 @@
 @media (pointer:coarse),(max-width:760px){
   .canvas-touch-hint{display:block;position:absolute;left:82px;right:68px;bottom:calc(82px + env(safe-area-inset-bottom,0px));margin:0;text-align:center;font-size:11px;line-height:1.4;color:#687958;text-shadow:0 1px 3px #fffdf1,0 0 5px #fffdf1}
 }
+
+/* Furnish and Layers share the same paper drawer and slide choreography. */
+.drawer-switcher { position: absolute; top: 13px; left: 24px; right: 55px; display: flex; gap: 9px; min-height: 36px; align-items: center; }
+.drawer-switcher button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 11px; min-height: 36px; border: 0; border-bottom: 2px solid transparent; border-radius: 3px 5px 2px 4px; background: transparent; color: #748062; font: 18px var(--hand); }
+.drawer-switcher button[aria-pressed="true"] { background: #e9dfbc; border-bottom-color: #8a946f; color: #526240; }
+.drawer-switcher button:hover { background: #e4e8d1; }
+.app .furnish-panel .library-scroll { top: 66px; }
+.app .library-panel.layers-panel { display: flex; flex-direction: column; gap: 14px; padding: 66px 23px 20px; }
+.layers-intro h2 { margin: 3px 0 4px; color: #657652; font: 32px var(--hand); }
+.layers-intro .eyebrow { font-size: 9px; letter-spacing: 1.4px; }
+.layers-intro p { margin: 0; color: #7b856b; font-size: 11px; line-height: 1.6; }
+.layer-filters { display: flex; flex: 0 0 auto; padding: 3px; gap: 4px; background: #e9e6d3; border-radius: 7px 5px 8px 4px; }
+.layer-filters button { flex: 1; min-width: 0; min-height: 35px; padding: 6px 8px; border: 1px solid transparent; border-radius: 5px 7px 4px 6px; color: #6b7959; background: transparent; font-size: 12px; }
+.layer-filters button[aria-pressed="true"] { background: #faf6e6; border-color: #c2c9ac; box-shadow: 0 2px 2px #6c77571a; }
+.layer-filters button:hover:enabled { background: #f4f1df; }
+.layer-filters button:disabled { opacity: .5; }
+.layers-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 3px 5px 3px 2px; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: #9ca983 #f6f1de; }
+.layer-row { display: flex; position: relative; align-items: center; gap: 3px; min-height: 72px; margin: 7px 0; padding: 4px; border: 1px solid #d2d3b9; border-radius: 6px 3px 7px 4px; background: #f1edda; transition: background .15s, border-color .15s; }
+.layer-row:hover { background: #e9ecd9; border-color: #a9b18e; }
+.layer-row.is-selected { background: #e2e9d1; border-color: #879f6d; box-shadow: inset 0 0 0 1px #a1b58b; }
+.layer-row.is-wall { background: #e7e5cf; border-style: dashed; }
+.layer-row.is-grabbed { opacity: .5; }
+.layer-row.drop-above::before, .layer-row.drop-below::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: #748d5d; pointer-events: none; }
+.layer-row.drop-above::before { top: -6px; }
+.layer-row.drop-below::after { bottom: -6px; }
+.app .layer-row .layer-drag-handle { align-self: stretch; width: 28px; height: auto; flex: 0 0 28px; touch-action: none; cursor: grab; color: #7c886a; }
+.app .layer-row .layer-drag-handle:active, .layers-list.is-reordering .layer-drag-handle { cursor: grabbing; }
+.layer-handle-placeholder { display: grid; place-items: center; width: 28px; flex: 0 0 28px; color: #889176; }
+.layer-main { display: flex; gap: 8px; align-items: center; flex: 1 1 0; min-width: 0; min-height: 58px; padding: 0; text-align: left; border: 0; border-radius: 3px; background: transparent; color: #5e6d4e; }
+.layer-main > span:not(.layer-wall-preview) { display: block; flex: 1; min-width: 0; }
+.layer-main strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 550; white-space: nowrap; }
+.layer-main small { display: block; font-size: 9px; line-height: 1.45; color: #84906f; margin-top: 4px; }
+.layer-preview, .layer-wall-preview { display: block; width: 53px; height: 56px; flex: 0 0 53px; pointer-events: none; }
+.layer-wall-preview { display: grid; align-items: center; padding: 7px 3px; box-sizing: border-box; }
+.layer-wall-preview span { display: block; height: 33px; border: 1.5px solid #819071; border-top-width: 5px; background: #e0dfc7; }
+.layer-row-actions { display: flex; flex-direction: column; flex: 0 0 auto; gap: 2px; }
+.app .layer-row-actions .icon-button { width: 30px; height: 29px; min-height: 29px; padding: 0; }
+.app .layer-row .icon-button:hover:enabled { background: #d8e2c6; }
+.app .layer-row .icon-button:disabled { opacity: .3; }
+.layer-fixed { display: flex; align-items: center; gap: 9px; padding: 8px 10px; color: #859074; font-size: 10px; }
+.layer-fixed small { display: block; margin-top: 3px; font-size: 9px; color: #959b83; }
+.layers-empty { margin: 22px 10px; font: 17px/1.5 var(--hand); text-align: center; color: #82906c; }
+.layers-footnote { flex: 0 0 auto; margin: 0; color: #8a9178; font-size: 10px; line-height: 1.6; }
+.layers-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.drawer-switcher button:focus-visible, .layer-filters button:focus-visible, .layer-row button:focus-visible { outline: 2px solid #7f9869; outline-offset: 2px; }
+
+/* Match the rail's hand-drawn hover labels on all named icon controls. */
+.control-tooltip { --frame-paper: #f8f2df; --frame-ink: #818b70; position: fixed; isolation: isolate; z-index: 200; max-width: min(270px, calc(100vw - 24px)); box-sizing: border-box; padding: 11px 16px; color: #667453; font-size: 13px; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; pointer-events: none; filter: drop-shadow(2px 3px 1px #67715122); animation: control-hint-in .12s ease-out; }
+.control-tooltip > .sketch-frame { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; pointer-events: none; }
+@keyframes control-hint-in { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 600px) {
+  .drawer-switcher { left: 19px; right: 49px; gap: 3px; }
+  .drawer-switcher button { padding: 7px 8px; font-size: 16px; gap: 5px; }
+  .app .library-panel.layers-panel { padding: 63px 14px 18px 18px; gap: 10px; }
+  .app .furnish-panel .library-scroll { top: 63px; }
+  .layers-intro h2 { font-size: 28px; }
+  .layer-preview, .layer-wall-preview { width: 43px; flex-basis: 43px; }
+  .layer-main { gap: 5px; }
+  .app .layer-row-actions .icon-button { width: 32px; height: 32px; }
+}
+@media (max-height: 540px) {
+  .app .library-panel.layers-panel { gap: 6px; padding-top: 57px; padding-bottom: 12px; }
+  .layers-intro { display: flex; align-items: center; gap: 10px; }
+  .layers-intro h2 { margin: 0; font-size: 25px; }
+  .layers-intro p, .layers-footnote { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .library-panel, .app .library-panel.is-open, .app .hud-utilities, .app .hud-utilities.is-away { transition: none !important; }
+  .control-tooltip { animation: none; }
+}

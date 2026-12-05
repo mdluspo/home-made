@@ -1,6 +1,7 @@
 import React,{useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,ChevronUp,ChevronDown,Grid2X2,Layers,Plus,Trash2,RotateCw} from 'lucide-react';
 import {SketchFrame} from './SketchFrame.jsx';
+import {LayersIcon} from './LayersIcon.jsx';
 import {floorDescriptors,floorHome,previousFloorBlueprint,stackLayers} from './floors.js';
 import {FloorPlan,PlanFurniture} from './FloorPlan.jsx';
 import {TopDownFurniture,TopDownInteriorWalls,TopDownRoom,TopDownWallOverlay} from './TopDown.jsx';
@@ -105,11 +106,12 @@ export function FloorOverview({home,activeLevel,onChoose,onClose}){
   </section>;
 }
 
-export function StairInspector({stair,onChange,onDelete,onLayer}){
+export function StairInspector({stair,onChange,onDelete,onLayer,onOpenLayers,layersOpen=false}){
   return <div className="stair-inspector" role="toolbar" aria-label="Stair settings"><SketchFrame/>
     <label>Stairs<select aria-label="Stair type" value={stair.kind||'straight'} onChange={e=>onChange({kind:e.target.value})}>{STAIR_TYPES.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
     {onLayer&&<><button className="icon-button" title="Send stairs backward" aria-label="Send stairs backward" onClick={()=>onLayer('backward')}><ArrowDown size={18}/></button>
-    <button className="icon-button" title="Bring stairs forward" aria-label="Bring stairs forward" onClick={()=>onLayer('forward')}><ArrowUp size={18}/></button></>}
+    <button className="icon-button" title="Bring stairs forward" aria-label="Bring stairs forward" onClick={()=>onLayer('forward')}><ArrowUp size={18}/></button>
+    {onOpenLayers&&<button type="button" className={`icon-button ${layersOpen?'active':''}`} aria-label="Layers" aria-expanded={layersOpen} aria-controls="layers-drawer" onClick={onOpenLayers}><LayersIcon size={19}/></button>}</>}
     <button className="icon-button" title="Rotate stairs" aria-label="Rotate stairs" onClick={()=>onChange({rotation:((stair.rotation||0)+90)%360})}><RotateCw size={18}/></button>
     <label>Size<input type="range" aria-label="Stair size" min=".5" max="2" step=".1" value={stair.scale||1} onChange={e=>onChange({scale:Number(e.target.value)})}/></label>
     <button className="icon-button" title="Delete stairs" aria-label="Delete stairs" onClick={onDelete}><Trash2 size={18}/></button>

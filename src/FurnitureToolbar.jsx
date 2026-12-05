@@ -2,9 +2,9 @@ import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,Copy,FlipHorizontal2,LockKeyhole,RotateCw,Palette} from 'lucide-react';
 import {SketchFrame} from './SketchFrame.jsx';
 import {FinishPicker} from './DesignControls.jsx';
-import {furnitureAngle} from './furnitureGeometry.js';
+import {LayersIcon} from './LayersIcon.jsx';
 
-export function FurnitureToolbar({item,bounds,groupRef,workspaceRef,viewKey,onAction,onLock,canEdit,onChange}){
+export function FurnitureToolbar({item,bounds,groupRef,workspaceRef,viewKey,onAction,onLock,canEdit,onChange,onOpenLayers,layersOpen=false}){
   const ref=useRef(null),[anchor,setAnchor]=useState(null);
   const [finishes,setFinishes]=useState(false);
   useEffect(()=>{
@@ -34,9 +34,9 @@ export function FurnitureToolbar({item,bounds,groupRef,workspaceRef,viewKey,onAc
   return <div ref={ref} className="furniture-toolbar" role="toolbar" aria-label="Selected furniture tools" style={{...anchor,visibility:anchor?'visible':'hidden'}} onPointerDown={e=>e.stopPropagation()}>
     <SketchFrame/>
     {button('backward','Send backward',ArrowDown)}{button('forward','Bring forward',ArrowUp)}
+    <button type="button" className={`icon-button ${layersOpen?'active':''}`} aria-label="Layers" aria-expanded={layersOpen} aria-controls="layers-drawer" onClick={()=>{setFinishes(false);onOpenLayers();}}><LayersIcon size={19}/></button>
     <span className="furniture-tool-divider"/>
     {button('rotate','Rotate 90°',RotateCw)}
-    <output className="furniture-angle" aria-label="Furniture rotation">{furnitureAngle(item)}°</output>
     {button('flip','Flip horizontally',FlipHorizontal2)}
     <span className="furniture-tool-divider"/>
     {button('duplicate','Duplicate piece',Copy)}

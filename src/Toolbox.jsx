@@ -4,6 +4,7 @@ import {StairGlyph} from './Stairs.jsx';
 import {STAIR_TYPES} from './stairs.js';
 import {BlueprintIcon} from './Blueprints.jsx';
 import {SketchFrame} from './SketchFrame.jsx';
+import {LayersIcon} from './LayersIcon.jsx';
 
 function ToolLabel({children}){
   return <span className="tool-hover-label" role="tooltip"><SketchFrame/><span>{children}</span></span>;
@@ -45,7 +46,7 @@ function ToolGroup({group,tool,choose,open,setOpen,hover}){
     {open&&<div className="tool-flyout" role="menu" aria-label={group.name}><span className="tool-flyout-heading">{group.name}</span>{group.options.map(o=><button key={o.id} role="menuitemradio" aria-checked={current.id===o.id} className={current.id===o.id?'chosen':''} onClick={()=>select(o.id)}><ToolGlyph kind={o.id}/><span><strong>{o.name}</strong><small>{o.hint}</small></span>{current.id===o.id&&<Check size={13}/>}</button>)}</div>}
   </div>;
 }
-export function Toolbox({mode,tool,onChoose,canEdit,hasSelection,hasRotationToolbar=false,onAction,locked,outlineEditMode='resize',onOutlineEditMode,onAddBlueprint,canAddBlueprint}){
+export function Toolbox({mode,tool,onChoose,canEdit,hasSelection,hasRotationToolbar=false,onAction,locked,outlineEditMode='resize',onOutlineEditMode,onAddBlueprint,canAddBlueprint,onOpenLayers,layersOpen=false}){
   const [open,setOpen]=useState(null),[hover,setHover]=useState(null);const ref=useRef();
   useEffect(()=>{setOpen(null);setHover(null);},[mode]);
   useLayoutEffect(()=>{
@@ -80,7 +81,7 @@ export function Toolbox({mode,tool,onChoose,canEdit,hasSelection,hasRotationTool
         {open==='transform'&&<div className="tool-flyout" role="menu" aria-label="Transform"><span className="tool-flyout-heading">Transform</span>{[{id:'flip',name:'Flip horizontally',Icon:FlipHorizontal2},{id:'duplicate',name:'Duplicate',Icon:Copy}].map(({id,name,Icon})=><button key={id} role="menuitem" disabled={!hasSelection||!canEdit} onClick={()=>{onAction(id);setOpen(null);}}><Icon size={19}/><span><strong>{name}</strong></span></button>)}</div>}
       </div>
       <div data-tool-group="layers" className={`tool-group ${open==='layers'?'is-open':''} ${hover==='layers'?'tab-exposed':''}`}>
-        <button className="icon-button" aria-label="Bring forward" disabled={!hasSelection||!canEdit} onClick={()=>onAction('forward')}><ArrowUp size={19}/></button>
+        <button className={`icon-button ${layersOpen?'active':''}`} aria-label="Layers" aria-expanded={layersOpen} aria-controls="layers-drawer" onClick={()=>{onOpenLayers();setOpen(null);}}><LayersIcon size={19}/></button>
         <button className="tool-group-arrow" aria-label="Layer options" aria-haspopup="menu" aria-expanded={open==='layers'} onClick={()=>setOpen(open==='layers'?null:'layers')}><ChevronRight size={12}/></button>
         <ToolLabel>Layers</ToolLabel>
         {open==='layers'&&<div className="tool-flyout" role="menu" aria-label="Layers"><span className="tool-flyout-heading">Layers</span>{[{id:'forward',name:'Bring forward',Icon:ArrowUp},{id:'backward',name:'Send backward',Icon:ArrowDown},{id:'above-walls',name:'Above interior walls',Icon:ArrowUp},{id:'below-walls',name:'Below interior walls',Icon:ArrowDown}].map(({id,name,Icon})=><button key={id} role="menuitem" disabled={!hasSelection||!canEdit} onClick={()=>{onAction(id);setOpen(null);}}><Icon size={19}/><span><strong>{name}</strong></span></button>)}</div>}

@@ -8,13 +8,15 @@ import { GameIcon } from './GameIcons.jsx';
 import { SketchFrame, RulerMarks } from './SketchFrame.jsx';
 import { FurnitureSelection, TopDownCharacter, TopDownFurniture, TopDownInteriorWalls, TopDownPreview, TopDownRoom, TopDownWallOverlay } from './TopDown.jsx';
 import { FurnitureToolbar } from './FurnitureToolbar.jsx';
+import {DrawerSwitcher,LayersPanel} from './LayersPanel.jsx';
+import {ControlTooltips} from './ControlTooltips.jsx';
 import {DimensionEditor} from './DimensionEditor.jsx';
 import {FurnitureCard,StickerDialog} from './StickerDialog.jsx';
 import {BuildPlans,FloorStack,FloorSwitcher,FloorOverview,StairInspector} from './FloorViews.jsx';
 import {floorAtPoint,floorHome,objectFloorLevel,stackLayers,stairTravel} from './floors.js';
 import {CanvasBlueprints,BlueprintToolbar} from './Blueprints.jsx';
 import {changeBlueprintSource,makeBlueprint} from './blueprints.js';
-import {orderedObjects,reorderObjects} from './layers.js';
+import {moveObjectLayer,orderedObjects,reorderObjects} from './layers.js';
 import {StairObject} from './Stairs.jsx';
 import {LevelLabels} from './LevelLabels.jsx';
 import { boxFromPoints, deleteSelection, emptySelection, mergeSelection, moveSelection, moveVertex, outlineCorners, resizeOutline, selectInBox, selectionBounds, selectionCount, setPlanMeasurement, setWallThickness, transformFurniture } from './editor.js';
@@ -89,6 +91,9 @@ export default function App({workspace,notify,toast,setToast}) {
   const [outlineEditMode,setOutlineEditMode]=useState('resize');
   const [floorContext,setFloorContext]=useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [panelKind,setPanelKind]=useState('furnish');
+  const openPanel=kind=>{setPanelKind(kind);setPanelOpen(true);};
+  const furnishOpen=panelOpen&&panelKind==='furnish',layersOpen=panelOpen&&panelKind==='layers';
   const [shelf,setShelf]=useState('collection');
   const [menuOpen, setMenuOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -705,7 +710,7 @@ export default function App({workspace,notify,toast,setToast}) {
     const file=e.target.files?.[0];e.target.value='';if(!file)return;
     if(!['image/png','image/jpeg','image/webp'].includes(file.type))return notify('Choose a PNG, JPG, or WebP image.');
     if(file.size>15*1024*1024)return notify('Choose an image smaller than 15 MB.');
-    setBusy(true);setModal('upload');setUpload(null);setRemoveBg(true);setCutoutStrength(45);setCutoutMethod('ai');setCutoutError('');setCutoutStatus('');setPanelOpen(true);setPage('home');setMode('decorate');
+    setBusy(true);setModal('upload');setUpload(null);setRemoveBg(true);setCutoutStrength(45);setCutoutMethod('ai');setCutoutError('');setCutoutStatus('');openPanel('furnish');setPage('home');setMode('decorate');
     const provider=requestCutout().then(r=>r.provider==='local'?null:r.provider).catch(()=>null);
     try{
       const source=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});
@@ -733,7 +738,7 @@ export default function App({workspace,notify,toast,setToast}) {
   const chooseCutoutMethod=method=>{setCutoutMethod(method);setCutoutError('');setUpload(u=>({...u,cloud:false,manual:false,retry:(u.retry||0)+1}));};
   const stopCutout=()=>{setUpload(u=>({...u,manual:true}));setCutoutBusy(false);setCutoutStatus('Processing stopped. Use Erase and Restore, or try again.');};
   const refineSticker=sticker=>{if(!editable)return;setUpload({name:sticker.name,original:sticker.original||sticker.src,processed:sticker.src,stickerId:sticker.id,manual:true});setRemoveBg(true);setCutoutMethod('ai');setCutoutError('');setCutoutStatus('Choose Remove background to start again, or use Erase and Restore.');setModal('upload');};
-  const openRenameSticker=sticker=>{if(!editable)return;setEditingStickerId(sticker.id);setEditingStickerName(sticker.name);setPanelOpen(true);setMode('decorate');setPage('home');};
+  const openRenameSticker=sticker=>{if(!editable)return;setEditingStickerId(sticker.id);setEditingStickerName(sticker.name);openPanel('furnish');setMode('decorate');setPage('home');};
   const saveStickerRename=()=>{
     if(!editingStickerId||!editingStickerName.trim())return;
     commit(h=>({...h,custom:h.custom.map(s=>s.id===editingStickerId?{...s,name:editingStickerName.trim().slice(0,40)}:s)}));
@@ -817,7 +822,19 @@ export default function App({workspace,notify,toast,setToast}) {
     }
     commit(h=>transformFurniture(h,ids,action));
   };
+  const selectLayer=entry=>{
+    setSelected(entry.kind==='item'?entry.object.id:null);
+    setSelection({...emptySelection(),[entry.kind==='stair'?'stairs':'items']:[entry.object.id]});
+    setSelectedWall(null);setSelectedBlueprint(null);setTool('select');setMeasurementEdit(null);
+  };
+  const moveDrawerLayer=(id,targetId,placement)=>{
+    if(!editable||mode!=='decorate')return;
+    const entry=orderedObjects(activeHome).find(e=>e.object.id===id);
+    if(!entry||entry.kind==='stair'&&!buildable)return;
+    commit(h=>moveObjectLayer(h,id,targetId,placement,orderedObjects(activeHome).map(e=>e.object.id),{includeWalls:!!activeHome.walls.length}));
+  };
   return <div className={`app ${panelOpen?'drawer-open':''} ${modal==='upload'||editingStickerId?'is-uploading':''}`} style={cursorStyles}>
+    <ControlTooltips/>
     <div className="game-hud">
       <div className="hud-left">
         <button className="game-menu-trigger" onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen} aria-label="Game menu"><SketchFrame/><Menu size={24}/><span>Menu</span></button>
@@ -826,13 +843,13 @@ export default function App({workspace,notify,toast,setToast}) {
       </div>
       <div className="hud-right">
         {page==='home'?<div className="mode-switch" aria-label="Editor mode"><SketchFrame/>{[{id:'build',name:'Build'},{id:'decorate',name:'Decorate'}].filter(m=>editable||m.id==='decorate').map(({id,name})=><button key={id} aria-pressed={mode===id} className={mode===id?'active':''} onClick={()=>changeMode(id)}><GameIcon kind={id}/><span>{name}</span></button>)}</div>:<button className="back-home-button" onClick={returnHome}><House size={23}/><span>Back to project<small>{home.name}</small></span><ArrowRight size={17}/></button>}
-        {page==='home'&&mode==='decorate'&&<div className={`hud-utilities ${panelOpen?'is-away':''}`} inert={panelOpen}><SketchFrame/><button className="hud-button" aria-label="Furniture collection" aria-expanded={panelOpen} aria-controls="furnish-drawer" onClick={()=>setPanelOpen(true)}><GameIcon kind="furnish"/><span>Furnish</span></button></div>}
+        {page==='home'&&mode==='decorate'&&<div className={`hud-utilities ${panelOpen?'is-away':''}`} inert={panelOpen}><SketchFrame/><button className="hud-button" aria-label="Furniture collection" aria-expanded={furnishOpen} aria-controls="furnish-drawer" onClick={()=>openPanel('furnish')}><GameIcon kind="furnish"/><span>Furnish</span></button></div>}
       </div>
     </div>
 
     {page==='home'&&<main className={`editor-layout ${panelOpen?'panel-is-open':''}`}>
       <section className={`workspace ${mode==='build'?'building':''} tool-${tool} ${panning?'camera-panning':''}`} ref={workspaceRef} aria-label="Your home editor">
-        {!floorOverview&&<Toolbox mode={mode} tool={tool} onChoose={chooseTool} canEdit={editable} hasSelection={groupCount>0||!!selectedItem} hasRotationToolbar={!!selectedStair&&buildable&&!preview||mode==='decorate'&&!!selectedItem&&!!furnitureBounds&&groupCount<=1&&!preview&&!panning} locked={selectedItem?.locked} onAction={toolAction} outlineEditMode={outlineEditMode} onOutlineEditMode={setOutlineEditMode} onAddBlueprint={addBlueprint} canAddBlueprint={buildable&&floorLayers.floors.length>0&&(home.blueprints||[]).length<50}/>}
+        {!floorOverview&&<Toolbox mode={mode} tool={tool} onChoose={chooseTool} canEdit={editable} hasSelection={groupCount>0||!!selectedItem} hasRotationToolbar={!!selectedStair&&buildable&&!preview||mode==='decorate'&&!!selectedItem&&!!furnitureBounds&&groupCount<=1&&!preview&&!panning} locked={selectedItem?.locked} onAction={toolAction} outlineEditMode={outlineEditMode} onOutlineEditMode={setOutlineEditMode} onAddBlueprint={addBlueprint} canAddBlueprint={buildable&&floorLayers.floors.length>0&&(home.blueprints||[]).length<50} onOpenLayers={()=>openPanel('layers')} layersOpen={layersOpen}/>}
 
         {(mode==='build'||mode==='decorate'&&tool==='fence')&&tool!=='select'&&<div className={`drawing-hint ${['fence','balcony'].includes(tool)?'outdoor-drawing-hint':''}`}><Pencil size={14}/>{({rectangle:'Click and drag to draw your home outline',balcony:'Drag to add an open floor area. Add railings with Wooden fence in Furnish.',fence:'Click each corner. Double-click or Enter to finish. Backspace removes a point; Escape cancels.',polygon:'Click each corner. Click the first point to close your outline.',wall:'Click and drag to divide a room',freeform:'Drag a line, then use its three points to bend the divider.',boundary:'Draw a closed outline to reshape your home',door:'Click near a wall to add a door',window:'Click near a wall to add a window',eraser:'Click a wall or opening to remove it'})[tool]}</div>}
         {!floorOverview&&<svg ref={svgRef} className="room-scene" viewBox="0 0 1080 760" role="img" aria-label={mode==='build'?'Top-down floor plan editor':'Your top-down home'}
@@ -846,7 +863,7 @@ export default function App({workspace,notify,toast,setToast}) {
             {mode==='build'?<BuildPlans home={visibleHome} dividerEditable={tool==='select'&&buildable} selectedWall={selectedWall} selection={selection} onWallDown={startWallDrag} onBoundaryDown={startBoundaryDrag} onDimensionEdit={buildable?editMeasurement:undefined} showGrid={home.grid} onOpeningDown={(e,o)=>{if(tool!=='select')return;e.stopPropagation();if(e.shiftKey){toggleSelected('openings',o.id);return;}setSelectedWall(null);setSelected(null);setSelection({...emptySelection(),openings:[o.id]});}}/>:<FloorStack home={visibleHome} level={activeLevel} externalObjects showLabels={false}/>}
             {mode==='build'&&<CanvasBlueprints home={visibleHome} selected={selectedBlueprint} interactive={tool==='select'&&buildable} onPointerDown={startBlueprintDrag}/>}
             {mode==='build'&&tool==='select'&&buildable&&!selectedBlueprint&&<FloorEdgeTargets home={visibleHome} onResize={startFloorEdgeResize}/>}
-            <g className="decoration-layer">{sceneObjects.map(({kind,object:item},itemIndex)=>kind==='walls'?<TopDownInteriorWalls key={item.id} home={activeHome}/>:kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} stepsOnly={mode==='decorate'&&sceneObjects.some(({kind:otherKind,object:other},otherIndex)=>otherIndex>itemIndex&&otherKind==='stair'&&Math.hypot((other.x||0)-(item.x||0),(other.y||0)-(item.y||0))<3)} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={e=>onItemDown(e,item)}>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${furnitureAngle(item)}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
+            <g className="decoration-layer">{sceneObjects.map(({kind,object:item},itemIndex)=>kind==='walls'?<TopDownInteriorWalls key={item.id} home={activeHome}/>:kind==='stair'?<StairObject key={item.id} stair={item} decorated={mode!=='build'} stepsOnly={mode==='decorate'&&sceneObjects.some(({kind:otherKind,object:other},otherIndex)=>otherIndex>itemIndex&&otherKind==='stair'&&Math.hypot((other.x||0)-(item.x||0),(other.y||0)-(item.y||0))<3)} onPointerDown={onStairDown} destinationLevel={floorLayers.floors.find(f=>f.level===item.toLevel&&f.level>activeLevel)?.level||floorLayers.floors.find(f=>f.level>activeLevel)?.level}/>:mode==='build'?<PlanFurniture key={item.id} item={item} home={home} onPointerDown={e=>onItemDown(e,item)}/>:<g key={item.id} transform={`translate(${item.x} ${item.y}) rotate(${furnitureAngle(item)}) scale(${item.scale||1})`} className={`furniture ${mode==='decorate'?'can-drag':''} ${selection.items.includes(item.id)?'is-selected':''}`} onPointerDown={e=>onItemDown(e,item)} style={{opacity:item.opacity??1}}>
                 <g transform={`scale(${item.flipped?-1:1} 1)`}><TopDownFurniture item={item} type={item.type} finish={item.finish} custom={home.custom.find(c=>c.id===item.type)}/></g>
                 {tool==='select'&&mode==='decorate'&&selected===item.id&&groupCount<=1&&<FurnitureSelection item={item} onResize={(e,i)=>{if(tool!=='select'||i.locked)return;e.stopPropagation();setDraggedObjects([i.id]);const p=pointFromEvent(e);dragging.current={id:i.id,resize:true,scale:i.scale,center:{x:i.x,y:i.y},distance:Math.max(1,Math.hypot(p.x-i.x,p.y-i.y))};svgRef.current.setPointerCapture(e.pointerId);}}/>}
               </g>)}</g>
@@ -867,9 +884,9 @@ export default function App({workspace,notify,toast,setToast}) {
         {floorOverview&&<FloorOverview home={home} activeLevel={activeLevel} onChoose={changeFloor} onClose={()=>setFloorOverview(false)}/>}
         {mode!=='build'&&!floorOverview&&floorLayers.floors.length>0&&<FloorSwitcher floors={floorLayers.floors} level={activeLevel} onLevel={changeFloor} onNew={buildable?drawNewFloor:undefined} overview={floorOverview} onOverview={()=>{setFloorOverview(true);setPanelOpen(false);}} bounds={floorLayers.active} groupRef={groupRef} workspaceRef={workspaceRef} viewKey={`${camera.x},${camera.y},${zoom},${activeLevel}`}/>}
         {mode==='build'&&!floorOverview&&blueprint&&buildable&&!preview&&!panning&&<BlueprintToolbar home={home} blueprint={blueprint} groupRef={groupRef} workspaceRef={workspaceRef} viewKey={`${camera.x},${camera.y},${zoom}`} onSource={level=>commit(h=>changeBlueprintSource(h,blueprint.id,level))} onDelete={removeSelected}/>}
-        {!floorOverview&&selectedStair&&buildable&&!preview&&<StairInspector stair={selectedStair} onChange={values=>commit(h=>({...h,stairs:(h.stairs||[]).map(s=>s.id===selectedStair.id?{...s,...values}:s)}))} onLayer={mode==='decorate'?toolAction:undefined} onDelete={removeSelected}/>}
+        {!floorOverview&&selectedStair&&buildable&&!preview&&<StairInspector stair={selectedStair} onChange={values=>commit(h=>({...h,stairs:(h.stairs||[]).map(s=>s.id===selectedStair.id?{...s,...values}:s)}))} onLayer={mode==='decorate'?toolAction:undefined} onOpenLayers={()=>openPanel('layers')} layersOpen={layersOpen} onDelete={removeSelected}/>}
         {draftFloor&&<div className="new-floor-prompt">Draw Level {activeLevel}<button onClick={()=>changeFloor(floorLayers.floors[0]?.level||1)}>Cancel</button></div>}
-        {mode==='decorate'&&selectedItem&&furnitureBounds&&groupCount<=1&&!preview&&!panning&&<FurnitureToolbar key={selectedItem.id} item={selectedItem} bounds={furnitureBounds} groupRef={groupRef} workspaceRef={workspaceRef} viewKey={`${camera.x},${camera.y},${zoom}`} canEdit={editable} onAction={toolAction} onLock={()=>modifyItem(selectedItem.id,{locked:!selectedItem.locked})} onChange={CATALOG.some(c=>c.type===selectedItem.type)?values=>modifyItem(selectedItem.id,values):undefined}/>}
+        {mode==='decorate'&&selectedItem&&furnitureBounds&&groupCount<=1&&!preview&&!panning&&<FurnitureToolbar key={selectedItem.id} item={selectedItem} bounds={furnitureBounds} groupRef={groupRef} workspaceRef={workspaceRef} viewKey={`${camera.x},${camera.y},${zoom}`} canEdit={editable} onOpenLayers={()=>openPanel('layers')} layersOpen={layersOpen} onAction={toolAction} onLock={()=>modifyItem(selectedItem.id,{locked:!selectedItem.locked})} onChange={CATALOG.some(c=>c.type===selectedItem.type)?values=>modifyItem(selectedItem.id,values):undefined}/>}
         {mode==='explore'&&nearItem&&<button className="interaction-prompt" onClick={interact}><kbd>E</kbd>{sitting?'Get comfortable':nearItem.type==='bed'?'Rest a little':nearItem.type==='cat'?'Say hello':nearItem.type==='art'?'Take a closer look':nearItem.type==='kettle'?'A cup of tea':'Take a seat'}</button>}
         {mode==='explore'&&nearTravel&&<button className="interaction-prompt stair-travel-prompt" onClick={interact}><kbd>E</kbd>Go to Level {nearTravel.level}</button>}
         {mode==='explore'&&<div className="explore-touch-pad" aria-label="Touch movement controls">
@@ -887,7 +904,8 @@ export default function App({workspace,notify,toast,setToast}) {
         {mode==='build'&&(selectedWall||groupCount>0)&&tool==='select'&&<div className="wall-edit-panel"><Move size={15}/><span>{canResizeOutline?'Drag a floor edge or box corner to resize; Shift keeps proportions':groupCount>1?groupCount+' selected - drag to move':'Drag to move; Shift-click to add'}</span><span className="delete-key-hint"><kbd>Backspace</kbd> delete</span></div>}
       </section>
 
-      {mode!=='build'&&<aside id="furnish-drawer" className={`library-panel ${panelOpen?'is-open':''}`} aria-label={mode==='decorate'?'Furnish your home':'At home'} aria-hidden={!panelOpen} inert={!panelOpen}><SketchFrame/><IconButton className="close-library" title="Close panel" icon={X} onClick={()=>setPanelOpen(false)}/><div className="library-scroll">
+      {mode!=='build'&&<LayersPanel home={activeHome} level={activeLevel} open={layersOpen} onClose={()=>setPanelOpen(false)} onPanelChange={openPanel} selectedIds={[...new Set([...selection.items,...(selection.stairs||[]),...(selected?[selected]:[])])]} onSelect={selectLayer} onMove={moveDrawerLayer} canEdit={editable} canBuild={buildable}/>}
+      {mode!=='build'&&<aside id="furnish-drawer" className={`library-panel furnish-panel ${furnishOpen?'is-open':''}`} aria-label={mode==='decorate'?'Furnish your home':'At home'} aria-hidden={!furnishOpen} inert={!furnishOpen}><SketchFrame/><DrawerSwitcher current="furnish" onChange={openPanel}/><IconButton className="close-library" title="Close panel" icon={X} onClick={()=>setPanelOpen(false)}/><div className="library-scroll">
         {mode==='explore'?<>
           <div className="panel-heading"><span className="panel-illustration"><Coffee size={26} strokeWidth={1.5}/></span><div><span className="eyebrow">TAKE YOUR TIME</span><h2>You’re home.</h2></div></div><p className="panel-description">Nothing to do. Nowhere to be.<br/>Just a little place to call your own.</p><div className="explore-card"><svg viewBox="0 0 150 140"><Character x={75} y={120} color={profile?.color}/><g fill="none" stroke="#a2b08b" strokeWidth="1.5"><path d="M31 69q-10-8-10 1 0 5 10 11 10-6 10-11 0-9-10-1M117 41v12m-6-6h12M31 32v8m-4-4h8"/></g></svg><h3>Make yourself at home</h3><p>Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys to wander. You can also click a spot to walk there.</p><span className="small-separator"/><p>Get close to something lovely, then press <kbd>E</kbd> to interact.</p></div>
         </>:<>
