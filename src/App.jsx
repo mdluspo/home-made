@@ -16,7 +16,7 @@ import {BuildPlans,FloorStack,FloorSwitcher,FloorOverview,StairInspector} from '
 import {floorAtPoint,floorHome,objectFloorLevel,stackLayers,stairTravel} from './floors.js';
 import {CanvasBlueprints,BlueprintToolbar} from './Blueprints.jsx';
 import {changeBlueprintSource,makeBlueprint} from './blueprints.js';
-import {moveObjectLayer,orderedObjects,reorderObjects} from './layers.js';
+import {appendTopObjects,moveObjectLayer,orderedObjects,reorderObjects} from './layers.js';
 import {StairObject} from './Stairs.jsx';
 import {LevelLabels} from './LevelLabels.jsx';
 import { boxFromPoints, deleteSelection, emptySelection, mergeSelection, moveSelection, moveVertex, outlineCorners, resizeOutline, selectInBox, selectionBounds, selectionCount, setPlanMeasurement, setWallThickness, transformFurniture } from './editor.js';
@@ -36,6 +36,7 @@ import {dividerControls,dividerPolylines} from './dividers.js';
 import {advanceTouchGesture,createTouchGesture,queueTouchEdit} from './touchGesture.js';
 import {furnitureAngle} from './furnitureGeometry.js';
 import './design.css';
+import {ColorPicker} from './ColorPicker.jsx';
 
 const CATEGORIES = [{ name: 'All pieces', icon: Grid2X2 }, { name: 'Furniture', icon: Armchair }, { name: 'Living room', icon: Armchair }, { name: 'Dining', icon: Coffee }, { name: 'Plants', icon: Sprout }, { name: 'Decor', icon: Flower2 }, { name: 'Lighting', icon: Lightbulb }, { name: 'Kitchen', icon: Coffee }, { name: 'Bedroom', icon: Moon }, { name: 'Bathroom', icon: House }, { name: 'Office', icon: BookOpen }, { name: 'Utility', icon: Settings2 }, { name: 'Entry', icon: House }];
 const iconProps = { size: 19, strokeWidth: 1.7 };
@@ -44,10 +45,11 @@ function IconButton({ icon: Icon, title, active, className = '', ...props }) {
   return <button type="button" className={`icon-button ${active ? 'active' : ''} ${className}`} title={title} aria-label={title} {...props}><Icon {...iconProps}/></button>;
 }
 function Finishes({home,level,commit,canEdit}){
+  const floorColors={oak:'#d8b98c',birch:'#e9d5ae',tile:'#bdc9ad',rose:'#c3a092'};
   return <div className="finish-book">
     <p className="panel-description">Customize the flooring and wall paint on Level {level}. Other levels and furniture stay unchanged.</p>
-    <fieldset disabled={!canEdit}><legend>Flooring</legend><div className="floor-options">{[{id:'oak',name:'Warm oak',color:'#d4b58a'},{id:'birch',name:'Light birch',color:'#e8d6b5'},{id:'tile',name:'Sage tile',color:'#b5bfa5'},{id:'rose',name:'Rosewood',color:'#c3a99b'}].map(f=><button key={f.id} aria-pressed={home.floor===f.id} className={home.floor===f.id?'active':''} onClick={()=>commit(h=>({...h,floor:f.id}))}><span className={`floor-swatch ${f.id}`} style={{backgroundColor:f.color}}>{home.floor===f.id&&<Check size={18}/>}</span><span>{f.name}</span></button>)}</div></fieldset>
-    <fieldset disabled={!canEdit}><legend>Wall paint</legend><div className="wall-swatches">{['#e7e5cf','#d8dfc7','#d7dfdc','#e8d6c9','#e0d5df','#e9dfbb'].map(c=><button key={c} style={{background:c}} title={`Wall color ${c}`} aria-label={`Wall color ${c}`} aria-pressed={home.wallColor===c} className={home.wallColor===c?'active':''} onClick={()=>commit(h=>({...h,wallColor:c}))}>{home.wallColor===c&&<Check size={17}/>}</button>)}</div></fieldset>
+    <fieldset disabled={!canEdit}><legend>Flooring</legend><div className="floor-options">{[{id:'oak',name:'Warm oak',color:'#d4b58a'},{id:'birch',name:'Light birch',color:'#e8d6b5'},{id:'tile',name:'Sage tile',color:'#b5bfa5'},{id:'rose',name:'Rosewood',color:'#c3a99b'}].map(f=><button type="button" key={f.id} aria-pressed={home.floor===f.id} className={home.floor===f.id?'active':''} onClick={()=>commit(h=>({...h,floor:f.id,floorColor:undefined}))}><span className={`floor-swatch ${f.id}`} style={{backgroundColor:home.floor===f.id&&home.floorColor||f.color}}>{home.floor===f.id&&<Check size={18}/>}</span><span>{f.name}</span></button>)}</div><ColorPicker key={`floor-${level}`} label="Custom floor color" color={home.floorColor||floorColors[home.floor]} disabled={!canEdit} onChange={color=>commit(h=>({...h,floorColor:color}))}/>{home.floorColor&&<button type="button" className="text-button finish-reset" disabled={!canEdit} onClick={()=>commit(h=>({...h,floorColor:undefined}))}><RotateCcw size={13}/>Original floor color</button>}</fieldset>
+    <fieldset disabled={!canEdit}><legend>Wall paint</legend><div className="wall-swatches">{['#e7e5cf','#d8dfc7','#d7dfdc','#e8d6c9','#e0d5df','#e9dfbb'].map(c=><button type="button" key={c} style={{background:c}} title={`Wall color ${c}`} aria-label={`Wall color ${c}`} aria-pressed={home.wallColor===c} className={home.wallColor===c?'active':''} onClick={()=>commit(h=>({...h,wallColor:c}))}>{home.wallColor===c&&<Check size={17}/>}</button>)}</div><ColorPicker key={`wall-${level}`} label="Custom wall color" color={home.wallColor} disabled={!canEdit} onChange={color=>commit(h=>({...h,wallColor:color}))}/></fieldset>
     {!canEdit&&<p className="panel-description">Make an editable copy to change these finishes.</p>}
   </div>;
 }
@@ -202,10 +204,18 @@ export default function App({workspace,notify,toast,setToast}) {
     commit(h => ({ ...h, items: h.items.filter(i => i.id !== selectedItem.id) })); setSelected(null);
   }, [editable,buildable,selectedBlueprint,selectedItem,selection,commit]);
   const duplicate = useCallback(() => {
-    if (!selectedItem || !editable) return;
-    const item = { ...selectedItem, id: makeId(), x: selectedItem.x + 30, y: selectedItem.y + 18, locked: false };
-    commit(h => ({ ...h, items: [...h.items, item] })); setSelected(item.id);setSelection({...emptySelection(),items:[item.id]});
-  }, [selectedItem, editable, commit]);
+    if(!editable)return;
+    const ids=selection.items.length?selection.items:selected?[selected]:[];
+    const originals=home.items.filter(item=>ids.includes(item.id));
+    const stairOriginals=buildable?(home.stairs||[]).filter(stair=>selection.stairs?.includes(stair.id)):[];
+    if(!originals.length&&!stairOriginals.length)return;
+    if(home.items.length+originals.length>300||(home.stairs||[]).length+stairOriginals.length>100)return notify('Make room for another piece before duplicating.');
+    const copy=object=>({...object,id:makeId(),x:object.x+30,y:object.y+18,level:objectFloorLevel(home,object),locked:false});
+    const items=originals.map(copy),stairs=stairOriginals.map(copy);
+    commit(h=>appendTopObjects(h,{items,stairs}));
+    setSelection({...emptySelection(),items:items.map(item=>item.id),stairs:stairs.map(stair=>stair.id)});
+    setSelected(items.length===1&&!stairs.length?items[0].id:null);
+  }, [selected,selection,home,editable,buildable,commit,notify]);
   const changeMode = next => {
     if (next === 'build' && !buildable) return notify('Make an editable copy to change this project.');
     if (next === 'decorate' && !editable) return notify('Make an editable copy to change this project.');
@@ -232,13 +242,13 @@ export default function App({workspace,notify,toast,setToast}) {
     }
     const spawn=homeSpawn(activeHome);
     const item = { id: makeId(), type, x: point?.x ?? spawn.x, y: point?.y ?? spawn.y, scale: 1, rotation: 0, level:(point&&mode==='build'?floorAtPoint(home,point):floorLayers.active)?.level||activeLevel };
-    commit(h => ({ ...h, items: [...h.items, item] }));
+    commit(h=>appendTopObjects(h,{items:[item]}));
     setSelected(item.id);setSelection({...emptySelection(),items:[item.id]}); setMode('decorate'); setPage('home'); setTool('select');
   };
   const finishFence=()=>{
     const points=polygonDraft.current;if(points.length<2)return;
     const fence=makeFence(points,activeLevel);if(!fence)return;
-    commit(h=>({...h,items:[...h.items,fence]}));polygonDraft.current=[];setStroke([]);setSelected(fence.id);setSelection({...emptySelection(),items:[fence.id]});setTool('select');
+    commit(h=>appendTopObjects(h,{items:[fence]}));polygonDraft.current=[];setStroke([]);setSelected(fence.id);setSelection({...emptySelection(),items:[fence.id]});setTool('select');
   };
   const snapPoint = (p,excludeWallId=null) => {
     const points = [...(home.boundary.length ? home.boundary : DEFAULT_BOUNDARY), ...home.walls.filter(w=>w.id!==excludeWallId).flatMap(w => [w.points[0], w.points.at(-1)])];
@@ -352,7 +362,7 @@ export default function App({workspace,notify,toast,setToast}) {
       if (!floor) return notify('Place the stairs inside a floor plan.');
       const kind=tool==='stairs'?'straight':tool.slice(7);
       const stair={id:makeId(),kind,x:p.x,y:p.y,rotation:0,scale:1,level:floor.level,toLevel:floorLayers.floors.find(f=>f.level>floor.level)?.level||nextFloorLevel(home)};
-      commitCanvasChange(e,h => ({ ...h, stairs: [...(h.stairs || []),stair] }));
+      commitCanvasChange(e,h=>appendTopObjects(h,{stairs:[stair]}));
       return;
     }
     if(tool==='select'&&editable){
@@ -435,7 +445,12 @@ export default function App({workspace,notify,toast,setToast}) {
     if((tool==='polygon'||tool==='fence')&&polygonDraft.current.length)return;
     const result=dragging.current?.result;
     if (dragging.current && result) {
-      if(result.home)commit(result.home);
+      if(result.home){
+        commit(result.home);
+        const sectionIds=dragging.current.selection?.sections||dragging.current.sectionIds||(dragging.current.sectionId?[dragging.current.sectionId]:[]);
+        const level=sectionIds.length===1?result.home.sections?.find(section=>section.id===sectionIds[0])?.level:null;
+        if(level!=null)setActiveLevel(level);
+      }
       else { const {id,...values}=result; modifyItem(id,values); }
     }
     if (drawing.current?.length > 1) {
@@ -537,7 +552,7 @@ export default function App({workspace,notify,toast,setToast}) {
     if(typeof handle!=='number'){
       if(sectionId){
         if(e.shiftKey){toggleSelected('sections',sectionId);return;}
-        startGroupDrag(e,selection.sections?.includes(sectionId)?selection:{...emptySelection(),sections:[sectionId]});return;
+        startGroupDrag(e,{...emptySelection(),sections:[sectionId]});return;
       }
       const next=e.shiftKey?{...selection,boundary:!selection.boundary}:selection.boundary?selection:{...emptySelection(),boundary:true};
       if(e.shiftKey){setSelection(next);return;}
@@ -817,8 +832,7 @@ export default function App({workspace,notify,toast,setToast}) {
       commit(h=>reorderObjects(h,[...ids,...stairs],action,orderedObjects(activeHome).map(e=>e.object.id),{includeWalls:!!activeHome.walls.length}));return;
     }
     if(action==='duplicate'){
-      const added=home.items.filter(i=>ids.includes(i.id)).map(i=>({...i,id:makeId(),x:i.x+30,y:i.y+18,level:objectFloorLevel(home,i),locked:false}));
-      if(!added.length)return;commit(h=>({...h,items:[...h.items,...added]}));setSelection({...emptySelection(),items:added.map(i=>i.id)});setSelected(added.length===1?added[0].id:null);return;
+      duplicate();return;
     }
     commit(h=>transformFurniture(h,ids,action));
   };
@@ -835,7 +849,7 @@ export default function App({workspace,notify,toast,setToast}) {
   };
   return <div className={`app ${panelOpen?'drawer-open':''} ${modal==='upload'||editingStickerId?'is-uploading':''}`} style={cursorStyles}>
     <ControlTooltips/>
-    <div className="game-hud">
+    <div className="game-hud" inert={modal==='upload'||!!editingStickerId}>
       <div className="hud-left">
         <button className="game-menu-trigger" onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen} aria-label="Game menu"><SketchFrame/><Menu size={24}/><span>Menu</span></button>
         <div className="project-save-status"><button className="project-title-button" disabled={!editable} title={editable?'Rename project':'View-only project'} onClick={()=>{setFormName(home.name);setModal('rename');}}>{home.name}</button><span className="game-save-status" role="status"><span className={`save-dot ${status==='Saved'?'is-saved':''}`}/>{role==='viewer'?'View only':status==='Saved'?'Saved on this device':status}</span></div>
@@ -912,7 +926,7 @@ export default function App({workspace,notify,toast,setToast}) {
           <div className="panel-heading"><span className="panel-illustration">{shelf==='finishes'?<Wallpaper size={27} strokeWidth={1.5}/>:<Armchair size={27} strokeWidth={1.5}/>}</span><div><span className="eyebrow">MAKE YOURSELF AT HOME</span><h2>{shelf==='finishes'?'Floors & walls':'Your collection'}</h2></div></div>
           <div className="shelf-tabs" role="tablist" aria-label="Furnish categories" onKeyDown={e=>{const tabs=[...e.currentTarget.querySelectorAll('[role="tab"]')],at=tabs.indexOf(e.target),next=e.key==='ArrowRight'?(at+1)%tabs.length:e.key==='ArrowLeft'?(at+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:null;if(next!==null){e.preventDefault();tabs[next].focus();tabs[next].click();}}}>{[{id:'collection',name:'Collection'},{id:'stickers',name:'My stickers'},{id:'finishes',name:'Floors & walls'}].map(t=><button key={t.id} role="tab" id={`shelf-${t.id}`} aria-controls="shelf-content" aria-selected={shelf===t.id} tabIndex={shelf===t.id?0:-1} className={shelf===t.id?'active':''} onClick={()=>setShelf(t.id)}>{t.name}</button>)}</div>
           <div id="shelf-content" role="tabpanel" aria-labelledby={`shelf-${shelf}`}>
-          {shelf==='finishes'?<Finishes home={activeHome} level={activeLevel} commit={updater=>commit(h=>{const applied=updater({...h,...h.levelDecor?.[activeLevel]});return {...h,levelDecor:{...h.levelDecor,[activeLevel]:{floor:applied.floor,wallColor:applied.wallColor}}};})} canEdit={editable}/>:<>
+          {shelf==='finishes'?<Finishes home={activeHome} level={activeLevel} commit={updater=>commit(h=>{const applied=updater({...h,...h.levelDecor?.[activeLevel]});return {...h,levelDecor:{...h.levelDecor,[activeLevel]:{...h.levelDecor?.[activeLevel],floor:applied.floor,wallColor:applied.wallColor,floorColor:applied.floorColor}}};})} canEdit={editable}/>:<>
             <p className="panel-description">Pick a piece to place in your home.</p>
             <label className="search-field"><Search size={16}/><input aria-label="Find something lovely" placeholder="Find something lovely…" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button aria-label="Clear search" onClick={()=>setQuery('')}><X size={14}/></button>}</label>
             {shelf==='collection'&&<div className="category-chips">{CATEGORIES.map(({name,icon:Icon})=><button key={name} className={category===name?'active':''} onClick={()=>setCategory(name)}><Icon size={13} strokeWidth={1.7}/>{name}</button>)}</div>}

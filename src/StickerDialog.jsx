@@ -38,7 +38,6 @@ export function FurnitureCard({item,selected,editable,onPlace,onRename,onRefine,
       <span className="furniture-card-art"><TopDownPreview type={item.type} custom={item.src?item:null}/><span className="add-piece"><Plus size={13}/></span></span>
     </button>
     <div className="furniture-name-row"><button type="button" className="furniture-name" title={item.name} disabled={!editable} onClick={onPlace}>{item.name}</button>{item.src&&<><button className="sticker-delete-button" type="button" title={`Delete ${item.name}`} aria-label={`Delete ${item.name}`} disabled={!editable} onClick={onDelete}><Trash2 size={14}/></button><button className="sticker-rename-button" type="button" title={`Rename ${item.name}`} aria-label={`Rename ${item.name}`} disabled={!editable} onClick={onRename}><Feather size={14}/></button></>}</div>
-    <span className="furniture-subtitle">{item.tag}</span>
     {item.src&&onRefine&&<button type="button" className="text-button" disabled={!editable} onClick={onRefine} title={`Refine cutout of ${item.name}`}><Scissors size={12}/>Refine cutout</button>}
   </article>;
 }

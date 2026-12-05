@@ -1,6 +1,6 @@
 import React,{useId} from 'react';
 import {furnitureAngle,furnitureSurfaces,projectFurniturePoint} from './furnitureGeometry.js';
-import {WOOD_FINISHES,FABRIC_FINISHES,materialColor} from './design.js';
+import {furniturePaintColor} from './design.js';
 
 const path=points=>'M'+points.map(p=>`${Number(p.x.toFixed(5))},${Number(p.y.toFixed(5))}`).join(' L');
 // Soft edges match the hand-drawn collection without changing the solid or
@@ -16,8 +16,7 @@ export function FurniturePerspective({type,item={},mesh,art}){
   const id=useId().replace(/:/g,''),rotation=furnitureAngle(item),flipped=!!item.flipped;
   const project=p=>projectFurniturePoint(p,rotation,flipped,mesh.projection);
   const surfaces=furnitureSurfaces(mesh,rotation,flipped);
-  const wood=WOOD_FINISHES.find(f=>f.id===item.finish?.wood)?.color,fabric=FABRIC_FINISHES.find(f=>f.id===item.finish?.fabric)?.color;
-  const fill=face=>{const target=face.material==='wood'?wood:face.material==='fabric'?fabric:null;return target&&/^#[a-f\d]{6}$/i.test(face.fill)?materialColor(face.fill,target):face.fill;};
+  const fill=face=>face.open||!face.material?face.fill:furniturePaintColor(face.fill,type,item.finish,face.material);
   const ground=mesh.flatMap(f=>f.points).filter(p=>p.z<=4),floor=ground.length?ground:mesh.flatMap(f=>f.points);
   const minX=Math.min(...floor.map(p=>p.x)),maxX=Math.max(...floor.map(p=>p.x)),maxY=Math.max(...floor.map(p=>p.y));
   const shadow=Array.from({length:32},(_,i)=>{const a=i*Math.PI/16;return project({x:(minX+maxX)/2+Math.cos(a)*(maxX-minX)*.46,y:maxY+2+Math.sin(a)*3,z:0});});

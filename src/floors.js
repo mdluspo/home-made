@@ -1,5 +1,5 @@
 import clipping from 'polygon-clipping';
-import {distanceToSegment,floorOutlines,getSections,pointInPolygon,homeSpawn,canMove} from './model.js';
+import {distanceToSegment,floorOutlines,getSections,pointInPolygon,homeSpawn,canMove,withFloorOrigins} from './model.js';
 import {dividerPolylines} from './dividers.js';
 
 export const ringContains=(ring,p)=>pointInPolygon(p,ring)||ring.some((a,i)=>distanceToSegment(p,a,ring[(i+1)%ring.length])<.2);
@@ -39,35 +39,45 @@ function blueprintLinks(home,floors){
       if(floor.x+floor.width<=b.x||floor.x>=b.x+b.source.width||floor.y+floor.height<=b.y||floor.y>=b.y+b.source.height)return 0;
       return clipping.intersection(polygon(floor.ring),polygon(b.ring)).reduce((sum,p)=>sum+polygonArea(p[0])-p.slice(1).reduce((area,r)=>area+polygonArea(r),0),0);
     };
-    let best=previous,bestArea=previous?overlap(previous):0;
+    // Source growth must not replace an established guide with a different
+    // overlapping footprint. A guide belongs to the floor until it is removed.
+    if(previous){for(const section of members)links[section.id]=previous.id;continue;}
+    let best=null,bestArea=0;
     for(const candidate of candidates){
       const area=overlap(candidate);
-      if(area>1&&(area>bestArea+1||!previous&&Math.abs(area-bestArea)<=1&&candidate.source.level>(best?.source.level||0))){best=candidate;bestArea=area;}
+      if(area>1&&(area>bestArea+1||Math.abs(area-bestArea)<=1&&candidate.source.level>(best?.source.level||0))){best=candidate;bestArea=area;}
     }
-    // Keep a known reference through overhangs, including moves wholly outside
-    // it. Only a better overlapping reference changes the association.
     if(best)for(const section of members)links[section.id]=best.id;
   }
   return links;
 }
 export function linkFloorBlueprints(home){
-  const floors=floorDescriptors(home),links=blueprintLinks(home,floors),saved=home.floorBlueprints||{},sections=getSections(home);
+  home=withFloorOrigins(home);
+  const floors=floorDescriptors(home),links=blueprintLinks(home,floors),saved=home.floorBlueprints||{};
   const registrations=floorRegistrations(home,floors,links),base=floors[0];
   let offsets=home.floorOffsets;
+  const levels=new Set(floors.map(f=>f.level));
+  if(offsets&&Object.keys(offsets).some(level=>!levels.has(Number(level))))offsets=Object.fromEntries(Object.entries(offsets).filter(([level])=>levels.has(Number(level))));
   for(const floor of floors){
-    if(!sections.some(s=>s.level===floor.level&&links[s.id]))continue;
     const offset={x:registrations[floor.level].x-base.origin.x+floor.origin.x+base.offset.x,y:registrations[floor.level].y-base.origin.y+floor.origin.y+base.offset.y};
     const before=offsets?.[floor.level];
     if(!before||Math.abs(before.x-offset.x)>.00001||Math.abs(before.y-offset.y)>.00001)offsets={...offsets,[floor.level]:offset};
   }
-  // Cache the last registration too, so deleting a reference guide does not
-  // make an already positioned floor jump back to its original alignment.
+  // Allocate registration once, including floors without guides. A growing
+  // source can then neither re-anchor an upper floor nor capture an existing
+  // unlinked floor just because its guide now overlaps it. Guide movement and
+  // deletion also leave the positioned floor and its belongings untouched.
   if(offsets===home.floorOffsets&&Object.keys(links).length===Object.keys(saved).length&&Object.entries(links).every(([id,value])=>saved[id]===value))return home;
   return {...home,floorBlueprints:links,...(offsets?{floorOffsets:offsets}:{})};
 }
 function floorRegistrations(home,floors,links=blueprintLinks(home,floors)){
   const sections=getSections(home),registrations={},base=floors[0];
   for(const floor of floors){
+    const saved=home.floorOffsets?.[floor.level];
+    if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)){
+      registrations[floor.level]={x:base.origin.x-floor.origin.x+saved.x-base.offset.x,y:base.origin.y-floor.origin.y+saved.y-base.offset.y};
+      continue;
+    }
     const id=sections.filter(s=>s.level===floor.level).map(s=>links[s.id]).find(Boolean);
     const blueprint=(home.blueprints||[]).find(b=>b.id===id),sourceSection=blueprint&&sections.find(s=>s.id===blueprint.sourceSectionId);
     const source=sourceSection&&floors.find(f=>f.level===sourceSection.level);
@@ -82,9 +92,11 @@ export function previousFloorBlueprint(home,level,draft=null){
   const floors=floorDescriptors(home),active=floors.find(f=>f.level===level),lower=floors.filter(f=>f.level<level).at(-1);
   const target=active||(draft?{origin:home.floorOrigins?.[level]||draft,offset:home.floorOffsets?.[level]||{x:0,y:0}}:null);
   if(!target||!lower)return null;
-  // The lower sheet supplies a shape, never its workspace position. Its
-  // current bounds cancel out translations; the target owns the fixed anchor.
-  const dx=target.origin.x-lower.x-target.offset.x,dy=target.origin.y-lower.y-target.offset.y;
+  const registrations=floorRegistrations(home,floors),base=floors[0];
+  const targetOffset=registrations[level]||{x:base.origin.x-target.origin.x+target.offset.x-base.offset.x,y:base.origin.y-target.origin.y+target.offset.y-base.offset.y};
+  // Match the same persisted registration as rendering and stair travel,
+  // without rebasing the lower footprint after a west/north edge resize.
+  const dx=registrations[lower.level].x-targetOffset.x,dy=registrations[lower.level].y-targetOffset.y;
   return {level:lower.level,ring:lower.ring.map(p=>({x:p.x+dx,y:p.y+dy}))};
 }
 export function floorHome(home,floor){
@@ -103,11 +115,25 @@ export function stackLayers(home,level){
   const at=floors.indexOf(active),adjacent=at>0?floors[at-1]:floors[at+1]||null,registrations=floorRegistrations(home,floors),offset=registrations[active.level];
   return {floors,active,adjacent,registrations,offset,adjacentOffset:adjacent?{x:registrations[adjacent.level].x-offset.x,y:registrations[adjacent.level].y-offset.y}:{x:0,y:0}};
 }
+const stairTarget=(floors,level,stair)=>stair.toLevel==null?floors.find(f=>f.level>level):floors.find(f=>f.level===stair.toLevel&&f.level>level);
+export function stairArrivals(home,level,draft=null){
+  const floors=floorDescriptors(home),active=floors.find(f=>f.level===level);
+  if(!floors.length||!active&&!draft)return [];
+  const registrations=floorRegistrations(home,floors),base=floors[0];
+  const origin=active?.origin||home.floorOrigins?.[level]||draft,offset=active?.offset||home.floorOffsets?.[level]||{x:0,y:0};
+  const target=registrations[level]||{x:base.origin.x-origin.x+offset.x-base.offset.x,y:base.origin.y-origin.y+offset.y-base.offset.y};
+  const destinations=active?floors:[...floors,{level}].sort((a,b)=>a.level-b.level);
+  return (home.stairs||[]).flatMap(stair=>{
+    const fromLevel=objectFloorLevel(home,stair,floors);
+    if(stairTarget(destinations,fromLevel,stair)?.level!==level)return [];
+    const source=registrations[fromLevel];
+    return [{fromLevel,stair:{...stair,x:stair.x+source.x-target.x,y:stair.y+source.y-target.y}}];
+  });
+}
 export function stairTravel(home,level,point){
   const layers=stackLayers(home,level),{active,floors}=layers;if(!active)return null;
-  const at=floors.indexOf(active),above=floors[at+1],below=floors[at-1];
-  const exits=floorHome(home,active).stairs.map(s=>({stair:s,x:s.x,y:s.y,target:floors.find(f=>f.level===s.toLevel)||above}));
-  if(below)for(const s of floorHome(home,below).stairs){if(s.toLevel&&s.toLevel!==active.level)continue;exits.push({stair:s,x:s.x+layers.adjacentOffset.x,y:s.y+layers.adjacentOffset.y,target:below});}
+  const exits=floorHome(home,active).stairs.map(s=>({stair:s,x:s.x,y:s.y,target:stairTarget(floors,active.level,s)}));
+  for(const {stair,fromLevel} of stairArrivals(home,active.level))exits.push({stair,x:stair.x,y:stair.y,target:floors.find(f=>f.level===fromLevel)});
   const exit=exits.find(s=>s.target&&Math.hypot(s.x-point.x,s.y-point.y)<85);if(!exit)return null;
   const target=floorHome(home,exit.target),registration=layers.registrations[exit.target.level],arrival={x:point.x+layers.offset.x-registration.x,y:point.y+layers.offset.y-registration.y};
   return {level:exit.target.level,position:canMove(arrival,target)?arrival:homeSpawn(target)};

@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import { CATALOG, distanceToSegment, floorOutlines, getSections, homeSpawn, planArea, planToWorld, PLAN_UNIT, pointInHome, smoothPath } from './model.js';
 import { outlineCornerControls, outlineEdgeControls, outlineCorners } from './editor.js';
 import {gameCursor} from './cursors.js';
-import {floorDescriptors} from './floors.js';
 import {LevelLabels} from './LevelLabels.jsx';
 import {StairObject} from './Stairs.jsx';
 import {orderedObjects} from './layers.js';
@@ -11,6 +10,7 @@ import {dividerControls,dividerPath,dividerPolylines,withDividerPoints} from './
 import {exteriorSegments} from './architecture.js';
 import {Fence} from './Fence.jsx';
 import {furnitureAngle} from './furnitureGeometry.js';
+import {furniturePlan} from './furniturePlan.js';
 
 const linePath = points => points.length ? 'M' + points.map(p => `${p.x},${p.y}`).join(' L') : '';
 
@@ -60,6 +60,14 @@ export function findRooms(home) {
 
 export function PlanFurniture({item:i,home,onPointerDown}){
   if(i.type==='fence')return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${i.rotation||0}) scale(${i.scale||1})`} onPointerDown={e=>onPointerDown?.(e,i)}><g transform={`scale(${i.flipped?-1:1} 1)`}><Fence item={i} plan/></g></g>;
+  const builtin=CATALOG.find(c=>c.type===i.type),plan=builtin&&furniturePlan(i.type);
+  if(plan)return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${furnitureAngle(i)}) scale(${i.scale||1})`} onPointerDown={e=>onPointerDown?.(e,i)}>
+    <title>{builtin.name}</title>
+    <g transform={`scale(${i.flipped?-1:1} 1)`} stroke="#789961" strokeWidth=".85" strokeLinejoin="round" strokeLinecap="round">
+      {plan.details.map((d,index)=><path key={index} d={d} fill="#f5f7eb" vectorEffect="non-scaling-stroke" pointerEvents="none"/>)}
+      <path className="plan-furniture-footprint" d={plan.silhouette} fill="transparent" fillRule="evenodd" strokeWidth="1.5" vectorEffect="non-scaling-stroke" pointerEvents="all"/>
+    </g>
+  </g>;
   const meta=CATALOG.find(c=>c.type===i.type)||home.custom?.find(c=>c.id===i.type),w=(meta?.w||100)*i.scale*.5,h=(meta?.h||100)*i.scale*.35;
   return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${furnitureAngle(i)})`} onPointerDown={e=>onPointerDown?.(e,i)}>
     <rect x={-w/2} y={-h/2} width={w} height={h} rx="5" fill="transparent" stroke="#86a66f" strokeWidth="1.6" strokeDasharray="4 3"/>
@@ -70,9 +78,9 @@ export function PlanFurniture({item:i,home,onPointerDown}){
 export function FloorEdgeTargets({home,onResize}){
   if(!onResize)return null;
   const sections=getSections(home);
-  return <g className="floor-edge-targets">{floorDescriptors(home).map(floor=>{
-    const sectionIds=sections.filter(s=>s.level===floor.level).map(s=>s.id);
-    return <g key={floor.level} data-edge-level={floor.level}>{outlineEdgeControls(floor.ring).map(edge=>{
+  return <g className="floor-edge-targets">{sections.map(section=>{
+    const sectionIds=[section.id],level=section.level??home.floorLevels?.[0]??1;
+    return <g key={section.id} data-edge-level={level} data-edge-section={section.id}>{outlineEdgeControls(section.points).map(edge=>{
       const {a,b,control,index}=edge,length=Math.hypot(b.x-a.x,b.y-a.y),angle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI;
       let spans=[[0,1]];
       // Keep doors and windows selectable instead of covering them with the
@@ -83,8 +91,8 @@ export function FloorEdgeTargets({home,onResize}){
         spans=spans.flatMap(([start,end])=>at+half<=start||at-half>=end?[[start,end]]:[[start,Math.max(start,at-half)],[Math.min(end,at+half),end]].filter(([x,y])=>y-x>.001));
       }
       const point=t=>`${a.x+(b.x-a.x)*t},${a.y+(b.y-a.y)*t}`;
-      return <path key={index} className="floor-edge-resize-hit" d={spans.map(([start,end])=>`M${point(start)}L${point(end)}`).join(' ')} fill="none" stroke="transparent" strokeWidth="14" vectorEffect="non-scaling-stroke" pointerEvents="stroke" style={{cursor:gameCursor(edge.cursor)}} aria-label={`Resize floor ${control.axis==='x'?'width':'height'}`} onPointerDown={e=>onResize(e,{sectionIds,control,index,level:floor.level})}/>;
-    })}{outlineCornerControls(floor.ring).map(({point,control,index,cursor})=><path key={`corner-${index}`} className="floor-corner-resize-hit" d={`M${point.x},${point.y}h.01`} fill="none" stroke="transparent" strokeWidth="20" strokeLinecap="round" vectorEffect="non-scaling-stroke" pointerEvents="stroke" style={{cursor:gameCursor(cursor)}} aria-label="Resize whole floor diagonally" onPointerDown={e=>onResize(e,{sectionIds,control,index,level:floor.level})}/>)}</g>;
+      return <path key={index} className="floor-edge-resize-hit" d={spans.map(([start,end])=>`M${point(start)}L${point(end)}`).join(' ')} fill="none" stroke="transparent" strokeWidth="14" vectorEffect="non-scaling-stroke" pointerEvents="stroke" style={{cursor:gameCursor(edge.cursor)}} aria-label={`Resize area ${control.axis==='x'?'width':'height'}`} onPointerDown={e=>onResize(e,{sectionIds,control,index,level})}/>;
+    })}{outlineCornerControls(section.points).map(({point,control,index,cursor})=><path key={`corner-${index}`} className="floor-corner-resize-hit" d={`M${point.x},${point.y}h.01`} fill="none" stroke="transparent" strokeWidth="20" strokeLinecap="round" vectorEffect="non-scaling-stroke" pointerEvents="stroke" style={{cursor:gameCursor(cursor)}} aria-label="Resize this area diagonally" onPointerDown={e=>onResize(e,{sectionIds,control,index,level})}/>)}</g>;
   })}</g>;
 }
 export function FloorPlan({ home: savedHome, preview, selectedWall, selection, onWallDown, onBoundaryDown, onOpeningDown, onStairDown, onItemDown, onDimensionEdit, showObjects=true,showGrid,hideLevelLabels=false,dividerEditable=true }) {

@@ -2,11 +2,11 @@ import React,{useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDown,ArrowUp,ChevronUp,ChevronDown,Grid2X2,Layers,Plus,Trash2,RotateCw} from 'lucide-react';
 import {SketchFrame} from './SketchFrame.jsx';
 import {LayersIcon} from './LayersIcon.jsx';
-import {floorDescriptors,floorHome,previousFloorBlueprint,stackLayers} from './floors.js';
-import {FloorPlan,PlanFurniture} from './FloorPlan.jsx';
+import {floorDescriptors,floorHome,stairArrivals,stackLayers} from './floors.js';
+import {FloorPlan} from './FloorPlan.jsx';
 import {TopDownFurniture,TopDownInteriorWalls,TopDownRoom,TopDownWallOverlay} from './TopDown.jsx';
 import {stairPolygons,STAIR_TYPES} from './stairs.js';
-import {StairArrival,StairObject} from './Stairs.jsx';
+import {StairArrival,StairArt,StairObject} from './Stairs.jsx';
 import {orderedObjects} from './layers.js';
 import {floorOverhang} from './floorSupport.js';
 import {furnitureAngle} from './furnitureGeometry.js';
@@ -22,53 +22,52 @@ export function FloorSupportNote({home,level}){
 }
 
 export function PreviousFloorBlueprint({home,level,draft}){
-  const blueprint=useMemo(()=>previousFloorBlueprint(home,level,draft),[home,level,draft]);
-  if(!blueprint)return null;
-  return <g className="previous-floor-blueprint" data-source-level={blueprint.level} pointerEvents="none" opacity=".6" aria-label={`Level ${blueprint.level} footprint reference`}>
-    <title>Level {blueprint.level} footprint — reference only</title>
-    <path d={'M'+blueprint.ring.map(p=>`${p.x},${p.y}`).join(' L')+' Z'} fill="none" stroke="#829574" strokeWidth="2" strokeDasharray="3 6" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+  const arrivals=useMemo(()=>stairArrivals(home,level,draft),[home,level,draft]);
+  return <PlanStairReferences arrivals={arrivals}/>;
+}
+function PlanStairReferences({arrivals}){
+  if(!arrivals.length)return null;
+  return <g className="previous-floor-reference" opacity=".28" pointerEvents="none" aria-label="Arriving stairs reference">
+    <title>Stairs reaching this level — reference only</title>
+    {arrivals.map(({stair,fromLevel})=><g key={stair.id} data-source-level={fromLevel} data-stair-id={stair.id} transform={`translate(${stair.x} ${stair.y}) rotate(${stair.rotation||0}) scale(${stair.scale||1})`}><StairArt stair={stair}/></g>)}
   </g>;
 }
 export function BuildPlans({home,draftLevel,draft,...planProps}){
   const floors=useMemo(()=>floorDescriptors(home),[home]);
   return <g className="build-plans">
     {floors.length?floors.map(f=>{
-      const floor=floorHome(home,f),layers=stackLayers(home,f.level),below=layers.adjacent&&layers.adjacent.level<f.level;
-      const previous=below?floorHome(home,layers.adjacent):null;
-      const referenceObjects=previous?orderedObjects(previous):[];
+      const floor=floorHome(home,f),arrivals=stairArrivals(home,f.level);
       return <g key={f.level} className="build-floor-plan" data-level={f.level}>
         <FloorPlan {...planProps} home={floor} showObjects={false} hideLevelLabels/>
-        {referenceObjects.length>0&&<g className="previous-floor-reference" data-source-level={layers.adjacent.level} opacity=".28" pointerEvents="none" aria-label={`Level ${layers.adjacent.level} reference`}>
-          <title>Level {layers.adjacent.level} reference only</title>
-          {referenceObjects.map(({kind,object:o})=>{const mapped={...o,x:o.x+layers.adjacentOffset.x,y:o.y+layers.adjacentOffset.y};return kind==='stair'?<StairObject key={`reference-${o.id}`} stair={mapped}/>:<PlanFurniture key={`reference-${o.id}`} item={mapped} home={previous}/>})}</g>}
+        <PlanStairReferences arrivals={arrivals}/>
       </g>;
     }):<FloorPlan {...planProps} home={home} showObjects={false} hideLevelLabels/>}
   </g>;
 }
-function stairVoid(stair,offset){
+function stairVoid(stair){
   const r=(stair.rotation||0)*Math.PI/180,s=stair.scale||1;
-  return stairPolygons(stair).map(ring=>ring.map(({x,y})=>({x:stair.x+offset.x+(x*Math.cos(r)-y*Math.sin(r))*s,y:stair.y+offset.y+(x*Math.sin(r)+y*Math.cos(r))*s})));
+  return stairPolygons(stair).map(ring=>ring.map(({x,y})=>({x:stair.x+(x*Math.cos(r)-y*Math.sin(r))*s,y:stair.y+(x*Math.sin(r)+y*Math.cos(r))*s})));
 }
 export function FloorStack({home,level,onDoor,onDoorPointerDown,onStairDown,externalObjects=false,showLabels=true}){
   const fogId=`floor-fog-${useId().replace(/:/g,'')}`;
-  const {floors,active,adjacent,adjacentOffset}=useMemo(()=>stackLayers(home,level),[home,level]);
+  const {active,adjacent,adjacentOffset}=useMemo(()=>stackLayers(home,level),[home,level]);
   const data=useMemo(()=>floorHome(home,active),[home,active]);
   const neighbor=useMemo(()=>adjacent?floorHome(home,adjacent):null,[home,adjacent]);
+  const arrivals=useMemo(()=>stairArrivals(home,active?.level),[home,active?.level]);
   if(!active)return null;
   const below=adjacent&&adjacent.level<active.level;
-  const arrivals=below?(neighbor.stairs||[]).filter(s=>!s.toLevel||s.toLevel===active.level||!floors.some(f=>f.level===s.toLevel&&f.level>adjacent.level)):[];
-  const voids=arrivals.flatMap(s=>stairVoid(s,adjacentOffset));
+  const voids=arrivals.flatMap(({stair})=>stairVoid(stair));
   const objects=(data,interactive=false)=>orderedObjects(data,{includeWalls:true}).map(({kind,object:o})=>kind==='walls'?<TopDownInteriorWalls key={o.id} home={data}/>:kind==='stair'?<StairObject key={o.id} stair={o} decorated onPointerDown={interactive?onStairDown:undefined}/>:<g key={o.id} transform={`translate(${o.x} ${o.y}) rotate(${furnitureAngle(o)}) scale(${o.scale||1})`} opacity={o.opacity??1}><g transform={`scale(${o.flipped?-1:1} 1)`}><TopDownFurniture item={o} type={o.type} finish={o.finish} custom={home.custom.find(c=>c.id===o.type)}/></g></g>);
   return <g className="stacked-floors" data-active-level={active.level}>
     {below&&<g className="adjacent-floor adjacent-below" data-level={adjacent.level} opacity=".45" pointerEvents="none" transform={`translate(${adjacentOffset.x} ${adjacentOffset.y})`} filter={`url(#${fogId})`}>
       <defs><filter id={fogId} x="-10%" y="-20%" width="120%" height="140%"><feColorMatrix type="matrix" values=".6 .15 .05 0 .08 .1 .65 .08 0 .1 .1 .2 .45 0 .06 0 0 0 1 0"/><feGaussianBlur stdDeviation=".8"/></filter></defs>
       <TopDownRoom home={neighbor} showLabels={false} showStairs={false} wallLayer="back"/>
-      {objects(neighbor)}
+      <TopDownInteriorWalls home={neighbor}/>
       <TopDownWallOverlay home={neighbor}/>
     </g>}
     <g className="active-floor" data-level={active.level}>
       <TopDownRoom home={data} floorVoids={voids} showStairs={false} showLabels={showLabels} wallLayer="back">
-        {arrivals.map(s=><StairArrival key={s.id} stair={{...s,x:s.x+adjacentOffset.x,y:s.y+adjacentOffset.y}} fromLevel={adjacent.level}/>)}
+        {arrivals.map(({stair,fromLevel})=><StairArrival key={stair.id} stair={stair} fromLevel={fromLevel}/>)}
       </TopDownRoom>
       {!externalObjects&&objects(data,true)}
       {!externalObjects&&<TopDownWallOverlay home={data} onDoor={onDoor} onDoorPointerDown={onDoorPointerDown}/>}

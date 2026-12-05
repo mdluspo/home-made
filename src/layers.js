@@ -6,6 +6,17 @@ function withInteriorLayer(objects){
   return [...objects.slice(0,at<0?objects.length:at),interiorLayer,...objects.slice(at<0?objects.length:at)];
 }
 
+// Creation always appends to the saved paint order, not just the legacy item
+// array. Otherwise a new/duplicated piece can be hidden behind a divider.
+export function appendTopObjects(home,{items=[],stairs=[]}={}){
+  const addedItems=items.map(object=>({...object,aboveInteriorWalls:true}));
+  const addedStairs=stairs.map(object=>({...object,aboveInteriorWalls:true}));
+  if(!addedItems.length&&!addedStairs.length)return home;
+  return {...home,items:[...home.items,...addedItems],
+    ...(home.stairs||addedStairs.length?{stairs:[...(home.stairs||[]),...addedStairs]}:{}),
+    objectOrder:[...orderedObjects(home).map(entry=>entry.object.id),...addedStairs.map(object=>object.id),...addedItems.map(object=>object.id)]};
+}
+
 function saveObjectOrder(home,all,local,scope){
   const wallAt=local.indexOf(interiorLayer);
   const reordered=local.flatMap((entry,index)=>{

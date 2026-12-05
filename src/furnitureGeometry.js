@@ -123,10 +123,10 @@ function buildFurnitureGeometry(type,w,h){
   const drawer=(x,y,z,width,height)=>{panel(x,y+.05,z,width,height,shade(W,5),{material:'wood',width:.8});knob(x+width/2,y+.2,z+height-3);};
   const cup=(x,y,z)=>{cylinder(x,y,z,4,3,6,'#e7dfc5','ceramic',16);cylinder(x,y,z+6,3,2,.3,'#9f8864','');wire([p(x+4,y,z+2),p(x+7,y,z+2),p(x+7,y,z+5),p(x+4,y,z+5)],'#b5a07b',1.2);};
   const book=(x,y,z,width=17,depth=13)=>{box(x,y,z,width,depth,3,'#e4dbc1','paper');top(x-.5,y-.5,z+3.2,width+1,depth+1,'#a0b09b',{material:'fabric'});};
-  const frontTexture=(x,y,z,width,height,source)=>panel(x,y+.03,z,width,height,W,{texture:source,bias:.04});
+  const frontTexture=(x,y,z,width,height,source,material)=>panel(x,y+.03,z,width,height,material==='glass'?G:W,{texture:source,bias:.04,material});
   const topTexture=(x,y,z,width,depth,source)=>top(x,y,z+.03,width,depth,W,{texture:{...source,plane:'top'},bias:.04});
   const solidCase=(height=34,sourceTop=-h/2-4,sourceBottom=h/2-4)=>{
-    legs(w,h,5);box(-w/2,-h/2,4,w,h,height,W);frontTexture(-w/2,h/2,4,w,height,{x:-w/2,y:sourceTop,width:w,height:sourceBottom-sourceTop});
+    legs(w,h,5);box(-w/2,-h/2,4,w,h,height,W,type==='filingCabinet'?'metal':'wood');frontTexture(-w/2,h/2,4,w,height,{x:-w/2,y:sourceTop,width:w,height:sourceBottom-sourceTop},type==='bathroomCabinet'?'glass':undefined);
     const crop=type==='cabinet'?[-h/2-16,19]:type==='nightstand'?[-h/2-12,15]:type==='filingCabinet'?[-h/2-28,8]:[sourceTop-12,12];
     topTexture(-w/2,-h/2,height+4.1,w,h,{x:-w/2,y:crop[0],width:w,height:crop[1]});
   };
@@ -272,7 +272,7 @@ function buildFurnitureGeometry(type,w,h){
       if(!art){cylinder(0,3,0,w*.24,6,2,M,'metal');box(-3,0,1,6,4,9,M,'metal');}
       const base=art?0:8;
       box(-w/2,-depth/2,base,w,depth,z,mirror?'#bd9d76':art?W:'#566450',mirror||art?'wood':'metal');
-      frontTexture(-w/2,depth/2,base,w,z,{x:-w/2,y:mirror?-54:art?-h/2-12:-h/2-30,width:w,height:mirror?58:art?h+12:h+16});
+      frontTexture(-w/2,depth/2,base,w,z,{x:-w/2,y:mirror?-54:art?-h/2-12:-h/2-30,width:w,height:mirror?58:art?h+12:h+16},mirror?'glass':undefined);
       break;
     }
     case 'plant':case 'fern':{
@@ -323,7 +323,7 @@ function buildFurnitureGeometry(type,w,h){
       const z=23;for(const xx of [-w/2+2,w/2-2])box(xx-1,-2,0,2,4,z,'#a2af8a','metal');box(-w/2,-2,z,w,3,2,'#a2af8a','metal');box(-11,-1,4,22,2,z-2,'#dce3ca','fabric');for(let xx=-8;xx<10;xx+=4)wire([p(xx,1.1,5),p(xx,1.1,z)],'#eff0dc',.7);break;
     }
     case 'hamper':case 'trashBin':{
-      const color=type==='hamper'?'#c7b28b':'#a9b69c';cylinder(0,0,0,w/2-3,h/2-3,27,color,type==='hamper'?'wood':'metal');cylinder(0,0,27,w/2,h/2,3,shade(color,18),'wood');box(-5,-1,30,10,3,2,M,'metal');
+      const color=type==='hamper'?'#c7b28b':'#a9b69c',material=type==='hamper'?'wood':'metal';cylinder(0,0,0,w/2-3,h/2-3,27,color,material);cylinder(0,0,27,w/2,h/2,3,shade(color,18),material);box(-5,-1,30,10,3,2,M,'metal');
       if(type==='hamper')for(let zz=5;zz<26;zz+=5){const ring=Array.from({length:25},(_,i)=>p((w/2-2.9)*Math.cos(i*Math.PI/12),(h/2-2.9)*Math.sin(i*Math.PI/12),zz));wire(ring,'#b3a07b',.7);}
       else box(-5,h/2-2,0,10,4,2,'#819475','metal');break;
     }
@@ -352,6 +352,17 @@ function buildFurnitureGeometry(type,w,h){
 }
 
 const meshes=new Map();
+const finishMaterials=new Map();
+export function furnitureFinishMaterials(type){
+  if(!finishMaterials.has(type)){
+    const mesh=furnitureGeometry(type,100,80)||[];
+    finishMaterials.set(type,['wood','fabric','metal','ceramic','glass'].flatMap(material=>{
+      const face=mesh.find(f=>!f.open&&f.material===material&&/^#[a-f\d]{6}$/i.test(f.fill));
+      return face?[{material,color:face.fill}]:[];
+    }));
+  }
+  return finishMaterials.get(type);
+}
 export function furnitureGeometry(type,w,h){
   const key=`${type}:${w}:${h}`;
   if(!meshes.has(key))meshes.set(key,buildFurnitureGeometry(type,w,h));

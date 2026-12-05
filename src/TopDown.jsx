@@ -8,7 +8,7 @@ import {gameCursor} from './cursors.js';
 import {Fence} from './Fence.jsx';
 import {fenceBounds} from './fences.js';
 import clipping from 'polygon-clipping';
-import {WOOD_FINISHES,FABRIC_FINISHES,materialColor} from './design.js';
+import {furniturePaintColor,materialColor} from './design.js';
 import {furnitureIllustration} from './FurnitureIllustrations.jsx';
 import {furnitureGeometry} from './furnitureGeometry.js';
 import {FurniturePerspective} from './FurniturePerspective.jsx';
@@ -125,7 +125,9 @@ function RoomOpening({opening:o,height,onDoor,mask,leafMask,portalClip}){
       <path d={openingFace(o,-22,22,0,doorHeight+1)} fill="none" stroke="#7c8164" strokeWidth="2"/>
       </g>
       <g clipPath={leafMask}>
-      <g clipPath={portalClip}>
+      {/* A swinging leaf extends beyond the closed doorway; leafMask still
+          hides the portions behind walls at the leaf's actual depth. */}
+      <g clipPath={o.open?undefined:portalClip}>
       <path className="door-leaf upright-door" d={openingFace(leaf,0,40,0,doorHeight)} fill="#c4a274" stroke="#827b5a" strokeWidth="1.7"/>
       <path d={openingFace(leaf,5,35,7,doorHeight-6)} fill="none" stroke="#a78d65" strokeWidth="1"/>
       <circle {...(()=>{const p=openingPoint(leaf,33,doorHeight*.45);return {cx:p.x,cy:p.y};})()} r="1.7" fill="#ecdaa5" stroke="#8e8058" strokeWidth=".7"/>
@@ -167,7 +169,9 @@ export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabel
   const openings=useMemo(()=>showArchitecture?mesh.openings.map(o=>({...o,occlusion:wallGeometryPath(openingOccluders(mesh,o)),leafOcclusion:wallGeometryPath(openingOccluders(mesh,o,{leaf:true})),pairedLeafOcclusions:o.doorSpan>42?[-1,1].map(side=>wallGeometryPath(openingOccluders(mesh,o,{leaf:true,hingeAlong:side*o.doorSpan/2,leafLength:-side*o.doorSpan/2,swing:-side*70}))):[]})):[],[mesh,showArchitecture]);
   if(!home.boundary.length)return null;
   const outline=floorVoids.length?wallGeometryPath(clipping.difference(floorOutlines(home).map(r=>[r.map(p=>[p.x,p.y])]),...[...(home.holes||[]),...floorVoids].map(r=>[r.map(p=>[p.x,p.y])]))):[...floorOutlines(home),...(home.holes||[])].map(r=>pathOf(r)+' Z').join(' ');
-  const floor={oak:'#d8b98c',birch:'#e9d5ae',tile:'#bdc9ad',rose:'#c3a092'}[home.floor];
+  const floor=home.floorColor||{oak:'#d8b98c',birch:'#e9d5ae',tile:'#bdc9ad',rose:'#c3a092'}[home.floor];
+  const floorChannels=floor.slice(1).match(/../g).map(c=>parseInt(c,16));
+  const floorLine=home.floorColor?materialColor(floorChannels[0]*.3+floorChannels[1]*.59+floorChannels[2]*.11<100?'#fff6df':'#957b59',floor):'#957b59';
   const vertices=mesh.silhouette.flat(2),left=Math.min(...vertices.map(p=>p[0]))-100,top=Math.min(...vertices.map(p=>p[1]))-100;
   const maskBounds=vertices.length?{x:left,y:top,width:Math.max(...vertices.map(p=>p[0]))-left+100,height:Math.max(...vertices.map(p=>p[1]))-top+100}:{x:0,y:0,width:1,height:1};
   const wallShapes=<g className="topdown-walls" pointerEvents="none">
@@ -194,8 +198,8 @@ export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabel
       <clipPath id={`${maskId}-floor-details`}><path d={[...floorOutlines(home),...(home.holes||[])].map(r=>pathOf(r)+' Z').join(' ')} clipRule="evenodd"/></clipPath>
       <pattern id={`${maskId}-floorboards`} width="80" height="28" patternUnits="userSpaceOnUse">
         <rect width="80" height="28" fill={floor}/>
-        <path d={home.floor==='tile'?'M0 0H80V28H0ZM40 0v28':'M0 0H80V28H0M40 0v14M0 14h80M16 14v14M62 14v14'} fill="none" stroke="#957b59" strokeWidth=".75" opacity=".42"/>
-        {home.floor!=='tile'&&<path d="M6 6h22m22 3h17M24 21h23" stroke="#fff6df" strokeWidth=".9" opacity=".24"/>}
+        <path d={home.floor==='tile'?'M0 0H80V28H0ZM40 0v28':'M0 0H80V28H0M40 0v14M0 14h80M16 14v14M62 14v14'} fill="none" stroke={floorLine} strokeWidth=".75" opacity=".42"/>
+        {home.floor!=='tile'&&<path d="M6 6h22m22 3h17M24 21h23" stroke={home.floorColor?materialColor('#fff6df',floor):'#fff6df'} strokeWidth=".9" opacity=".24"/>}
       </pattern>
       {openings.flatMap((o,i)=>[false,true].map(leaf=><clipPath key={`${o.id}-${leaf}`} id={`${maskId}-${i}${leaf?'-leaf':''}`} clipPathUnits="userSpaceOnUse">
         <path className="opening-visible-region" d={`M-10000-10000H10000V10000H-10000Z ${leaf?o.leafOcclusion:o.occlusion}`} clipRule="evenodd"/>
@@ -372,15 +376,9 @@ export function TopDownFurniture({type,custom,finish,item}){
 
 function recolorFurniture(node,type,finish){
   if(!React.isValidElement(node)||['plant','fern','cat'].includes(type))return node;
-  const wood=WOOD_FINISHES.find(f=>f.id===finish.wood)?.color,fabric=FABRIC_FINISHES.find(f=>f.id===finish.fabric)?.color;
   const props={};
-  if(typeof node.props.fill==='string'&&/^#[a-f\d]{6}$/i.test(node.props.fill)&&!node.props.className?.includes('shadow')){
-    const [r,g,b]=node.props.fill.match(/[a-f\d]{2}/gi).map(n=>parseInt(n,16));
-    const textile=['sofa','bed','rug','sectional','recliner','officeChair','bunkBed','crib'].includes(type)&&(g>r*.98&&g>b*1.03||r>210&&g>200&&b>170)||['chair','diningChair','barStool'].includes(type)&&['#e4c694','#e3c795','#e1c89e'].includes(node.props.fill)||type==='ottoman'&&['#aa9072','#c7b08c'].includes(node.props.fill)||type==='lamp'&&['#e8cd92','#f2dfad','#eddaaa'].includes(node.props.fill);
-    const accent=type==='books'&&g>r*.98&&g>b*1.02||['fridge','stove'].includes(type)&&['#9daf96','#c2ceb0','#8f9e90','#dce0d0'].includes(node.props.fill)||type==='kettle';
-    const target=(textile||accent)?fabric:r>b*1.12&&g>b*1.04?wood:null;
-    if(target)props.fill=materialColor(node.props.fill,target);
-  }
+  if(node.type==='image'||node.props.className?.includes('shadow'))return node;
+  if(typeof node.props.fill==='string')props.fill=furniturePaintColor(node.props.fill,type,finish);
   if(node.props.children)props.children=React.Children.map(node.props.children,child=>recolorFurniture(child,type,finish));
   return React.cloneElement(node,props);
 }

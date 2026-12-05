@@ -1,10 +1,11 @@
 import { CATALOG, distanceToSegment, extendDivider, floorOutlines, furnitureVisualBounds, getSections, normalizePlan, PLAN_UNIT, pointInPolygon, snapSection, withFloorOrigins } from './model.js';
 import {stairBounds} from './stairs.js';
-import {objectFloorLevel} from './floors.js';
+import {linkFloorBlueprints,objectFloorLevel} from './floors.js';
 import {reorderObjects} from './layers.js';
 import {dividerControls,dividerPolylines,withDividerPoints} from './dividers.js';
 import {fenceBounds,fenceWorldPoints} from './fences.js';
 import {furnitureAngle} from './furnitureGeometry.js';
+import {furniturePlanBounds} from './furniturePlan.js';
 
 export const emptySelection=()=>({boundary:false,sections:[],walls:[],items:[],openings:[],stairs:[]});
 export const selectionCount=s=>Number(s.boundary)+(s.sections?.length||0)+s.walls.length+s.items.length+s.openings.length+(s.stairs?.length||0);
@@ -60,7 +61,7 @@ export function selectionBounds(home,s,mode='build'){
   }
   for(const i of home.items)if(s.items.includes(i.id)){
     const meta=CATALOG.find(c=>c.type===i.type)||home.custom?.find(c=>c.id===i.type),w=(meta?.w||100)*.5,h=(meta?.h||100)*.35;
-    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?{x:-w/2,y:-h/2,width:w,height:h}:furnitureVisualBounds(i.type,i),angle=furnitureAngle(i)*Math.PI/180;
+    const b=i.type==='fence'?fenceBounds(i,{raised:mode!=='build'}):mode==='build'?(furniturePlanBounds(i.type,i)||{x:-w/2,y:-h/2,width:w,height:h}):furnitureVisualBounds(i.type,i),angle=furnitureAngle(i)*Math.PI/180;
     for(const [x,y] of [[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]])points.push({x:i.x+(x*Math.cos(angle)-y*Math.sin(angle))*i.scale,y:i.y+(x*Math.sin(angle)+y*Math.cos(angle))*i.scale});
   }
   if(!points.length)return null;
@@ -95,7 +96,7 @@ if(s.boundary)return {...home,boundary:home.boundary.map(p=>shifted(p,delta)),se
   })};
 }
 export function moveVertex(home,wallId,index,target){
-  home=withFloorOrigins(home);
+  home=linkFloorBlueprints(withFloorOrigins(home));
   const sectionId=wallId.startsWith('section:')?wallId.slice(8):null;
   const selected=home.walls.find(w=>w.id===wallId);
   const controls=selected?.curved?dividerControls(selected):selected?.points;
@@ -121,7 +122,8 @@ export function moveVertex(home,wallId,index,target){
 }
 const belongs=(p,section)=>pointInPolygon(p,section.points)||section.points.some((a,i)=>distanceToSegment(p,a,section.points[(i+1)%section.points.length])<.1);
 function transformFloorSections(home,ids,transform,snap=false){
-  home=withFloorOrigins(home);
+  // Capture legacy guide alignment BEFORE changing a source's bounds, too.
+  home=linkFloorBlueprints(withFloorOrigins(home));
   const originals=getSections(home),chosen=originals.filter(s=>ids.includes(s.id)),stationary=originals.filter(s=>!ids.includes(s.id));
   const transformed=chosen.map(s=>{const next={...s,points:s.points.map(transform)};return snap?snapSection(next,stationary):next;});
   // Keep the source shape intact. Union rendering hides overlaps, while the
@@ -129,8 +131,36 @@ function transformFloorSections(home,ids,transform,snap=false){
   const moved=transformed;
   // Carry belongings with the selected section; generated seams are rebuilt
   // from the new layout rather than dragged as loose wall objects.
-  const movePoint=p=>{const section=chosen.find(s=>belongs(p,s))||(p.id&&!originals.some(s=>belongs(p,s))?chosen.find(s=>s.level===objectFloorLevel(home,p)):null);if(!section)return p;const before=transform(section.points[0]),after=transformed.find(s=>s.id===section.id).points[0],q=transform(p);return {...p,x:q.x+after.x-before.x,y:q.y+after.y-before.y};};
-  return normalizePlan({...home,sections:[...stationary,...moved],walls:home.walls.filter(w=>w.source!=='join').map(w=>withDividerPoints(w,w.points.map(movePoint))),stairs:(home.stairs||[]).map(movePoint),items:home.items.map(movePoint),openings:home.openings.map(movePoint),...(home.roomDecor?{roomDecor:home.roomDecor.map(movePoint)}:{})});
+  const ownerOf=p=>{
+    const level=p.level??objectFloorLevel(home,p),candidates=[...stationary,...chosen].filter(section=>(section.level??objectFloorLevel(home,section.points[0]))===level);
+    const inside=candidates.find(section=>pointInPolygon(p,section.points)&&!section.points.some((a,i)=>distanceToSegment(p,a,section.points[(i+1)%section.points.length])<.1));
+    const owner=inside||candidates.find(section=>belongs(p,section));
+    if(owner||!p.id)return owner;
+    // Off-edge decorations remain attached to their own nearest area, never
+    // another floor that happens to overlap their drawing coordinates.
+    return candidates.reduce((best,section)=>{
+      const distance=Math.min(...section.points.map((a,i)=>distanceToSegment(p,a,section.points[(i+1)%section.points.length])));
+      return !best||distance<best.distance?{section,distance}:best;
+    },null)?.section;
+  };
+  const carry=(p,section)=>{
+    if(!section||!ids.includes(section.id))return p;
+    const before=transform(section.points[0]),after=transformed.find(s=>s.id===section.id).points[0],q=transform(p);
+    return {...p,x:q.x+after.x-before.x,y:q.y+after.y-before.y};
+  };
+  const movePoint=p=>carry(p,ownerOf(p));
+  const moveWall=wall=>{
+    const path=dividerPolylines(wall)[0]||wall.points,a=path[0],b=path[1]||a;
+    const owner=ownerOf({x:(a.x+b.x)/2,y:(a.y+b.y)/2,...(wall.level!=null?{level:wall.level}:{})});
+    return owner&&ids.includes(owner.id)?withDividerPoints(wall,wall.points.map(p=>carry(p,owner))):wall;
+  };
+  const next=normalizePlan({...home,sections:[...stationary,...moved],walls:home.walls.filter(w=>w.source!=='join').map(moveWall),stairs:(home.stairs||[]).map(movePoint),items:home.items.map(movePoint),openings:home.openings.map(movePoint),...(home.roomDecor?{roomDecor:home.roomDecor.map(movePoint)}:{})});
+  const levels=new Map(next.sections.map(section=>[section.id,section.level]));
+  const restoreOwners=(before,after)=>{
+    const owners=new Map(before.map(object=>[object.id,ownerOf(object)]));
+    return after.map(object=>{const level=levels.get(owners.get(object.id)?.id);return level!=null&&object.level!==level?{...object,level}:object;});
+  };
+  return {...next,items:restoreOwners(home.items,next.items),stairs:restoreOwners(home.stairs||[],next.stairs||[]),openings:restoreOwners(home.openings,next.openings),...(home.roomDecor?{roomDecor:restoreOwners(home.roomDecor,next.roomDecor)}:{})};
 }
 export function outlineBounds(boundary){
   if(!boundary.length)return null;
