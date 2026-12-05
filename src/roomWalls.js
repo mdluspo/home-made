@@ -3,6 +3,7 @@ import {distanceToSegment,floorOutlines} from './model.js';
 import {dividerPolylines} from './dividers.js';
 import {enclosedSpans} from './architecture.js';
 import {connectedDividerGroups,openDoorDividerEdges} from './doors.js';
+import {adjacentDoors,DOOR_PAIR_GAP,DOOR_SWING_ANGLE,DOOR_WIDTH} from './doorways.js';
 
 export const WALL_HEIGHT=70,CUTAWAY_HEIGHT=0;
 const EPS=.00001;
@@ -111,7 +112,9 @@ export function roomOpenings(home,edges,{space='render'}={}){
     const t=Math.max(0,Math.min(1,rawT));
     let angle=Math.atan2(dy,dx)*180/Math.PI;
     if(Math.cos((angle-(opening.angle||0))*Math.PI/180)<0)angle+=angle>0?-180:180;
-    return {...opening,x:renderA.x+t*dx,y:renderA.y+t*dy,angle,height:wall.height,thickness:wall.thickness,wallPosition:t,wallIndex:wall.edgeIndex,wallLength:length,wallA:a,wallB:b,renderWallA:renderA,renderWallB:renderB};
+    let planAngle=Math.atan2(py,px)*180/Math.PI;
+    if(Math.cos((planAngle-(opening.angle||0))*Math.PI/180)<0)planAngle+=planAngle>0?-180:180;
+    return {...opening,x:renderA.x+t*dx,y:renderA.y+t*dy,angle,planX:a.x+t*px,planY:a.y+t*py,planAngle,height:wall.height,thickness:wall.thickness,wallPosition:t,wallIndex:wall.edgeIndex,wallLength:length,wallA:a,wallB:b,renderWallA:renderA,renderWallB:renderB};
   });
 }
 
@@ -152,29 +155,43 @@ export function combineNearbyWindows(openings, gap = 18){
   return result;
 }
 
-export function combineDoorPairs(openings, gap = 48){
+export function combineDoorPairs(openings, gap = DOOR_PAIR_GAP){
   const result=[];
   for(const opening of openings){
     if(opening.type!=='door'){result.push(opening);continue;}
     // Mesh openings may already be paired. Never collapse their span/IDs on
     // a second pass (the decorated renderer used to do exactly that).
     if(opening.doorIds?.length===2){result.push({...opening,doorIds:[...opening.doorIds]});continue;}
-    const match=result.find(candidate=>candidate.type==='door'&&
-      (candidate.doorIds||[candidate.id]).length<2&&
-      (opening.wallIndex===undefined||candidate.wallIndex===undefined||opening.wallIndex===candidate.wallIndex)&&
-      Math.abs(Math.sin(((candidate.angle||0)-(opening.angle||0))*Math.PI/180))<.12&&
-      Math.abs((candidate.x-opening.x)*Math.sin((opening.angle||0)*Math.PI/180)-(candidate.y-opening.y)*Math.cos((opening.angle||0)*Math.PI/180))<14&&
-      Math.hypot(candidate.x-opening.x,candidate.y-opening.y)<84+gap);
-    if(!match){result.push({...opening,doorSpan:42,doorIds:[opening.id]});continue;}
-    const angle=(opening.angle||0)*Math.PI/180,cx=(match.x+opening.x)/2,cy=(match.y+opening.y)/2;
-    result.splice(result.indexOf(match),1,{...match,x:cx,y:cy,doorSpan:84,doorIds:[...(match.doorIds||[match.id]),opening.id]});
+    const match=result.find(candidate=>(candidate.doorIds||[candidate.id]).length<2&&adjacentDoors(candidate,opening,gap));
+    if(!match){result.push({...opening,doorSpan:DOOR_WIDTH,doorIds:[opening.id]});continue;}
+    const cx=(match.x+opening.x)/2,cy=(match.y+opening.y)/2,span=DOOR_WIDTH+Math.hypot(match.x-opening.x,match.y-opening.y);
+    result.splice(result.indexOf(match),1,{...match,x:cx,y:cy,open:!!(match.open||opening.open),doorSpan:span,doorIds:[...(match.doorIds||[match.id]),opening.id]});
   }
   return result;
 }
 
+const sideDoorVisibilityCache=new WeakMap();
+function sideDoorVisibility(mesh,opening){
+  let cache=sideDoorVisibilityCache.get(mesh);
+  if(!cache){cache=new Map();sideDoorVisibilityCache.set(mesh,cache);}
+  if(cache.has(opening.id))return cache.get(opening.id);
+  const host=mesh.projectedEdges[opening.wallIndex];
+  if(!host)return null;
+  const dx=host.b.x-host.a.x,dy=host.b.y-host.a.y,length=Math.hypot(dx,dy);
+  if(length<EPS)return null;
+  const onHostLine=p=>Math.abs((p.x-host.a.x)*dy-(p.y-host.a.y)*dx)/length<.05;
+  const hosts=mesh.projectedEdges.filter(edge=>edge===host||host.wallId&&edge.wallId===host.wallId&&onHostLine(edge.a)&&onHostLine(edge.b));
+  const chosen=new Set(hosts),others=wallSurfaces(mesh.projectedEdges.filter(edge=>!chosen.has(edge)));
+  const angle=(opening.angle||0)*Math.PI/180,half=(opening.doorSpan||42)/2+4;
+  const portal={a:{x:opening.x-Math.cos(angle)*half,y:opening.y-Math.sin(angle)*half},b:{x:opening.x+Math.cos(angle)*half,y:opening.y+Math.sin(angle)*half},height:opening.height,thickness:opening.thickness+4};
+  const hostSurfaces=wallSurfaces(hosts),portalSurfaces=wallSurfaces([portal]);
+  const region=hostSurfaces.length&&portalSurfaces.length?snapped(clipping.intersection(clipping.union(...hostSurfaces.map(s=>s.original)),clipping.union(...portalSurfaces.map(s=>s.original)))):[];
+  const result={region,others};cache.set(opening.id,result);return result;
+}
+
 // Larger floor-plan Y is closer to the camera. Compare depths at each projected
 // point so diagonal walls also hide just the part of a door/window behind them.
-export function openingOccluders(mesh,opening,{leaf=false,hingeAlong=-20,leafLength=40,swing=70}={}){
+export function openingOccluders(mesh,opening,{leaf=false,hingeAlong=-20,leafLength=40,swing=DOOR_SWING_ANGLE}={}){
   const angle=(opening.angle||0)*Math.PI/180,side=Math.abs(Math.cos(angle))<.15;
   const leafAngle=angle+(leaf&&opening.open?swing*Math.PI/180:0);
   const x=opening.x+(leaf?hingeAlong*Math.cos(angle):0),y=opening.y+(leaf?hingeAlong*Math.sin(angle):0);
@@ -185,11 +202,21 @@ export function openingOccluders(mesh,opening,{leaf=false,hingeAlong=-20,leafLen
   else if(side&&!(leaf&&opening.open))plane=[0,0,opening.y+Math.max(21,(opening.doorSpan||42)/2)];
   else if(leaf&&Math.abs(Math.cos(leafAngle))<.0001)plane=[0,0,Math.max(y,y+leafLength*Math.sin(leafAngle))];
   else plane=[Math.tan(leafAngle),0,y-Math.tan(leafAngle)*x];
+  const reveal=side&&opening.type==='door'&&opening.height>18&&(!leaf||!opening.open)?sideDoorVisibility(mesh,opening):null;
   const pieces=[];
   for(const surface of mesh.surfaces){
     const front=frontHalfPlane(surface.bounds,surface.plane.map((n,i)=>n-plane[i]));
     if(!front)continue;
-    const geometry=snapped(clipping.intersection(surface.geometry,front));
+    let geometry=surface.geometry;
+    if(reveal?.region.length){
+      // A raised edge-on wall overlaps its own closed door in projection.
+      // Reveal only this host's contribution inside the doorway, not every
+      // wall sharing a merged cap. Other walls retain their real depth masks.
+      const shared=reveal.others.filter(other=>other.plane.every((n,i)=>Math.abs(n-surface.plane[i])<EPS));
+      const own=shared.length?clipping.difference(reveal.region,...shared.map(s=>s.original)):reveal.region;
+      if(own.length)geometry=snapped(clipping.difference(geometry,own));
+    }
+    geometry=snapped(clipping.intersection(geometry,front));
     if(geometry.length)pieces.push(geometry);
   }
   return pieces.length?snapped(clipping.union(...pieces)):[];
@@ -559,6 +586,10 @@ function uprightFrontReturns(edges,surfaces){
 
 export function buildRoomWalls(home){
   const planEdges=roomWallEdges(home),edges=decorateWallEdges(planEdges),{strips:joined,junctions}=joinedWallStrips(edges),joins=cutawayStrips(edges,joined),physical=wallSurfaces(edges,joined,junctions);
+  const outlines=floorOutlines(home).map(polygon);
+  let roomFloor=outlines.length?clipping.union(...outlines):[];
+  if(roomFloor.length&&home.holes?.length)roomFloor=clipping.difference(roomFloor,...home.holes.map(polygon));
+  const roomBarriers=planEdges.filter(edge=>!edge.exterior).map(strip);
   const anchored=edges.some(e=>e.cutawayAnchored);
   let surfaces=physical;
   if(joins.size||anchored){
@@ -621,7 +652,7 @@ export function buildRoomWalls(home){
   const rim=rimSurfaces.length?snapped(clipping.union(...rimSurfaces.map(s=>s.geometry))):[];
   const faceSurfaces=visible.filter(s=>s.kind==='face'&&!s.rimReturn);
   const faces=faceSurfaces.length?snapped(clipping.union(...faceSurfaces.map(s=>s.geometry))):[];
-  return {edges:planEdges,projectedEdges:edges,openings,surfaces:visible,silhouette,rim,faces};
+  return {edges:planEdges,projectedEdges:edges,openings,surfaces:visible,silhouette,rim,faces,roomFloor,roomBarriers};
 }
 
 // Exterior contours face the room on their right. Runs travelling screen-right

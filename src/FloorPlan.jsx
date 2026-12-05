@@ -11,7 +11,7 @@ import {exteriorSegments} from './architecture.js';
 import {Fence} from './Fence.jsx';
 import {furnitureAngle} from './furnitureGeometry.js';
 import {furniturePlan} from './furniturePlan.js';
-import {PLAN_GRID_STEP,PLAN_GRID_MAJOR_STEP} from './planGrid.js';
+import {PLAN_GRID_STEP,PLAN_GRID_GUIDE_STEP,PLAN_GRID_MAJOR_STEP} from './planGrid.js';
 
 const linePath = points => points.length ? 'M' + points.map(p => `${p.x},${p.y}`).join(' L') : '';
 
@@ -20,10 +20,14 @@ export function PlanGrid({outline}){
   return <g className="plan-grid" pointerEvents="none">
     <defs>
       <pattern id={`${id}-minor`} x="0" y="0" width={PLAN_GRID_STEP} height={PLAN_GRID_STEP} patternUnits="userSpaceOnUse" patternContentUnits="userSpaceOnUse">
-        <path d={`M${PLAN_GRID_STEP} 0H0V${PLAN_GRID_STEP}`} fill="none" stroke="#bcc8ad" strokeOpacity=".2" strokeWidth=".35"/>
+        <path d={`M${PLAN_GRID_STEP} 0H0V${PLAN_GRID_STEP}`} fill="none" stroke="#bcc8ad" strokeOpacity=".12" strokeWidth=".2"/>
+      </pattern>
+      <pattern id={`${id}-guides`} x="0" y="0" width={PLAN_GRID_GUIDE_STEP} height={PLAN_GRID_GUIDE_STEP} patternUnits="userSpaceOnUse" patternContentUnits="userSpaceOnUse">
+        <rect width={PLAN_GRID_GUIDE_STEP} height={PLAN_GRID_GUIDE_STEP} fill={`url(#${id}-minor)`}/>
+        <path d={`M${PLAN_GRID_GUIDE_STEP} 0H0V${PLAN_GRID_GUIDE_STEP}`} fill="none" stroke="#bcc8ad" strokeOpacity=".2" strokeWidth=".35"/>
       </pattern>
       <pattern id={`${id}-major`} x="0" y="0" width={PLAN_GRID_MAJOR_STEP} height={PLAN_GRID_MAJOR_STEP} patternUnits="userSpaceOnUse" patternContentUnits="userSpaceOnUse">
-        <rect width={PLAN_GRID_MAJOR_STEP} height={PLAN_GRID_MAJOR_STEP} fill={`url(#${id}-minor)`}/>
+        <rect width={PLAN_GRID_MAJOR_STEP} height={PLAN_GRID_MAJOR_STEP} fill={`url(#${id}-guides)`}/>
         <path d={`M${PLAN_GRID_MAJOR_STEP} 0H0V${PLAN_GRID_MAJOR_STEP}`} fill="none" stroke="#b4c0a5" strokeWidth=".7" strokeOpacity=".6"/>
       </pattern>
     </defs>
@@ -89,6 +93,24 @@ export function PlanFurniture({item:i,home,onPointerDown}){
   return <g className="plan-furniture" data-item-id={i.id} transform={`translate(${i.x} ${i.y}) rotate(${furnitureAngle(i)})`} onPointerDown={e=>onPointerDown?.(e,i)}>
     <rect x={-w/2} y={-h/2} width={w} height={h} rx="5" fill="transparent" stroke="#86a66f" strokeWidth="1.6" strokeDasharray="4 3"/>
     <text y="3" textAnchor="middle" fontSize="9" fill="#76955f" pointerEvents="none">{meta?.name||'Sticker'}</text>
+  </g>;
+}
+
+function PlanOpening({opening:o,onPointerDown}){
+  const span=o.windowSpan||o.doorSpan||42,half=span/2,paired=o.doorSpan>42;
+  return <g className={`plan-opening plan-${o.type} ${paired?'double-door':''}`} transform={`translate(${o.x} ${o.y}) rotate(${o.angle||0})`} onPointerDown={e=>onPointerDown?.(e,o)}>
+    <path d={`M-${half} 0h${span}`} stroke="#fbfaf2" strokeWidth="15"/>
+    {o.type==='door'?<g fill="none" stroke="#8b997a" strokeWidth="1.2">
+      {paired?<>
+        <path d={`M-${half} 0v-${half}M${half} 0v-${half}`} strokeWidth="2.4"/>
+        <path d={`M-${half}-${half}A${half} ${half} 0 0 1 0 0M${half}-${half}A${half} ${half} 0 0 0 0 0`} strokeDasharray="3 2"/>
+        <path d={`M-${half+2}-7v14M${half+2}-7v14`} stroke="#65715b" strokeWidth="2.5"/>
+      </>:<>
+        <path d="M-20 0v-40" strokeWidth="2.4"/>
+        <path d="M-20-40A40 40 0 0 1 20 0" strokeDasharray="3 2"/>
+        <path d="M-22-7v14M22-7v14" stroke="#65715b" strokeWidth="2.5"/>
+      </>}
+    </g>:<path className="window-line" d={`M-${half} 0h${span}`} fill="none" stroke="#7e8b70" strokeWidth="1.6"/>}
   </g>;
 }
 
@@ -158,7 +180,7 @@ export function FloorPlan({ home: savedHome, preview, selectedWall, selection, o
       <path className="divider-body-hit" d={d} fill="none" stroke="transparent" strokeWidth="22" pointerEvents={onWallDown?'stroke':'none'} onPointerDown={e=>onWallDown?.(e,w)}/>
       {dividerEditable&&selectedWall===w.id&&<><path d={d} fill="none" stroke="#6e9852" strokeWidth="2" pointerEvents="none"/><Dimension a={w.points[0]} b={w.points.at(-1)} offset={24} onEdit={onDimensionEdit?e=>editLength(e,w.points[0],w.points.at(-1),w.id):undefined}/></>}
     </g>;})}
-      {renderedOpenings.map(o=>{const span=o.windowSpan||o.doorSpan||42;return <g key={o.id} className={`plan-opening plan-${o.type} ${o.doorSpan>42?'double-door':''}`} transform={`translate(${o.x} ${o.y}) rotate(${o.angle||0})`} onPointerDown={e=>onOpeningDown(e,o)}><path d={`M-${span/2} 0h${span}`} stroke="#fbfaf2" strokeWidth="15"/>{o.type==='door'?o.doorSpan>42?<g fill="none" stroke="#8b997a" strokeWidth="1.2"><path d="M-42 0v-40M42 0v-40" strokeWidth="2.4"/><path d="M-42-40A40 40 0 0 1 0 0M42-40A40 40 0 0 0 0 0" strokeDasharray="3 2"/><path d="M-44-7v14M44-7v14" stroke="#65715b" strokeWidth="2.5"/></g>:<g fill="none" stroke="#8b997a" strokeWidth="1.2"><path d="M-20 0v-40" strokeWidth="2.4"/><path d="M-20-40A40 40 0 0 1 20 0" strokeDasharray="3 2"/><path d="M-22-7v14M22-7v14" stroke="#65715b" strokeWidth="2.5"/></g>:<path className="window-line" d={`M-${span/2} 0h${span}`} fill="none" stroke="#7e8b70" strokeWidth="1.6"/>}</g>;})}
+      {renderedOpenings.map(o=><PlanOpening key={o.id} opening={o} onPointerDown={onOpeningDown}/>)}
       <g className="plan-opening-hit-targets" pointerEvents="none">
         {alignedOpenings.map(o=><g key={`hit-${o.id}`} transform={`translate(${o.x} ${o.y}) rotate(${o.angle||0})`} pointerEvents="stroke" onPointerDown={e=>onOpeningDown(e,o)}>
           <path d="M-21 0H21" stroke="transparent" strokeWidth="24"/>

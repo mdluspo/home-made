@@ -2,7 +2,8 @@ import {exteriorSegments} from './architecture.js';
 import {dividerPolylines} from './dividers.js';
 
 // Rendering and editing share one world-space grid, including after pan/zoom.
-export const PLAN_GRID_STEP=2.5;
+export const PLAN_GRID_STEP=1.25;
+export const PLAN_GRID_GUIDE_STEP=2.5;
 export const PLAN_GRID_MAJOR_STEP=50;
 export const snapPlanCoordinate=value=>Math.round(value/PLAN_GRID_STEP)*PLAN_GRID_STEP;
 export function planAlignmentGuides(home,excludeWallIds=[]){

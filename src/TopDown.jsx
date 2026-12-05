@@ -12,6 +12,7 @@ import {furniturePaintColor,materialColor} from './design.js';
 import {furnitureIllustration} from './FurnitureIllustrations.jsx';
 import {furnitureGeometry} from './furnitureGeometry.js';
 import {FurniturePerspective} from './FurniturePerspective.jsx';
+import {DOOR_SWING_ANGLE} from './doorways.js';
 
 const pathOf=points=>'M'+points.map(p=>`${p.x},${p.y}`).join(' L');
 // Height always rises in screen Y; rotating a wall never rotates its verticals.
@@ -53,7 +54,7 @@ function SideDoor({opening:o,onDoor,mask,leafMask}){
   const h=Math.max(8,o.height-9),half=o.thickness/2,paired=o.doorSpan>42,span=paired?o.doorSpan/2:20;
   const leaves=(paired?[-1,1]:[-1]).map((side,i)=>{
     const hinge=openingPoint(o,side*span),length=paired?-side*span:40;
-    return {side,length,index:i,leaf:{...o,...hinge,angle:(o.angle||0)+(o.open?-side*70:0)}};
+    return {side,length,index:i,leaf:{...o,...hinge,angle:(o.angle||0)+(o.open?-side*DOOR_SWING_ANGLE:0)}};
   }).sort((a,b)=>{
     const depth=({leaf,length})=>(leaf.y+openingPoint(leaf,length).y)/2;
     return depth(a)-depth(b);
@@ -86,7 +87,7 @@ function DoubleDoor({opening:o,onDoor,mask,leafMask}){
     <g clipPath={mask}><path d={openingFace(o,-half,half,0,doorHeight)} fill="none" stroke="#7c8164" strokeWidth="2"/></g>
     {[-1,1].map((side,i)=>{
       const hinge=openingPoint(o,side*half),length=-side*half;
-      const leaf={...o,...hinge,angle:(o.angle||0)+(o.open?-side*70:0)};
+      const leaf={...o,...hinge,angle:(o.angle||0)+(o.open?-side*DOOR_SWING_ANGLE:0)};
       const knob=openingPoint(leaf,length*.84,doorHeight*.45);
       return <g key={side} className={side<0?'double-door-leaf-left':'double-door-leaf-right'} clipPath={`${leafMask.slice(0,-1)}-${i})`} data-plan-angle={leaf.angle}>
         {height>18&&<><path className="door-leaf double-door-leaf" d={openingFace(leaf,0,length,0,doorHeight)} fill="#c4a274" stroke="#827b5a" strokeWidth="1.7"/>
@@ -100,7 +101,7 @@ function DoubleDoor({opening:o,onDoor,mask,leafMask}){
 function RoomOpening({opening:o,height,onDoor,mask,leafMask,portalClip}){
   const upright=height>18,doorHeight=Math.max(8,height-9);
   if(o.type==='door'&&o.doorSpan>42)return <DoubleDoor opening={o} onDoor={onDoor} mask={mask} leafMask={leafMask}/>;
-  const hinge=openingPoint(o,-20),leafAngle=(o.angle||0)+(o.open?70:0);
+  const hinge=openingPoint(o,-20),leafAngle=(o.angle||0)+(o.open?DOOR_SWING_ANGLE:0);
   const leaf={...o,x:hinge.x,y:hinge.y,angle:leafAngle};
   if(sideOpening(o)&&o.type==='door'&&upright)return <SideDoor opening={o} onDoor={onDoor} mask={mask} leafMask={leafMask}/>;
   if(sideOpening(o)&&o.type==='window')return <g clipPath={mask} className="topdown-opening topdown-window side-opening" data-wall-height={height} data-plan-angle={o.angle||0}>
@@ -135,7 +136,7 @@ function RoomOpening({opening:o,height,onDoor,mask,leafMask,portalClip}){
       </g>
     </>:<g clipPath={mask}><g transform={`translate(${o.x} ${o.y}) rotate(${o.angle||0})`}>
       <path d="M-21 0h42" stroke="#aa956f" strokeWidth="2"/>
-      <g className="door-leaf" transform={o.open?'translate(-20 0) rotate(70)':'translate(-20 0)'}><path d="M0-3.5 40-3 40 4 0 3.5Z" fill="#c4a274" stroke="#7e795a" strokeWidth="1.5"/><path d="M31-4v4" stroke="#efe1af" strokeWidth="2.5"/></g>
+      <g className="door-leaf" transform={o.open?`translate(-20 0) rotate(${DOOR_SWING_ANGLE})`:'translate(-20 0)'}><path d="M0-3.5 40-3 40 4 0 3.5Z" fill="#c4a274" stroke="#7e795a" strokeWidth="1.5"/><path d="M31-4v4" stroke="#efe1af" strokeWidth="2.5"/></g>
     </g></g>}
   </g>;
 }
@@ -166,7 +167,7 @@ export function TopDownRoom({home,onDoor,onDoorPointerDown,onStairDown,showLabel
   const dividerGroups=useMemo(()=>dividerWallGroups(mesh),[mesh]);
   // buildRoomWalls already normalizes adjacent windows into one span. Reusing
   // that list here keeps the decorated pane identical to the floor-plan cutout.
-  const openings=useMemo(()=>showArchitecture?mesh.openings.map(o=>({...o,occlusion:wallGeometryPath(openingOccluders(mesh,o)),leafOcclusion:wallGeometryPath(openingOccluders(mesh,o,{leaf:true})),pairedLeafOcclusions:o.doorSpan>42?[-1,1].map(side=>wallGeometryPath(openingOccluders(mesh,o,{leaf:true,hingeAlong:side*o.doorSpan/2,leafLength:-side*o.doorSpan/2,swing:-side*70}))):[]})):[],[mesh,showArchitecture]);
+  const openings=useMemo(()=>showArchitecture?mesh.openings.map(o=>({...o,occlusion:wallGeometryPath(openingOccluders(mesh,o)),leafOcclusion:wallGeometryPath(openingOccluders(mesh,o,{leaf:true})),pairedLeafOcclusions:o.doorSpan>42?[-1,1].map(side=>wallGeometryPath(openingOccluders(mesh,o,{leaf:true,hingeAlong:side*o.doorSpan/2,leafLength:-side*o.doorSpan/2,swing:-side*DOOR_SWING_ANGLE}))):[]})):[],[mesh,showArchitecture]);
   if(!home.boundary.length)return null;
   const outline=floorVoids.length?wallGeometryPath(clipping.difference(floorOutlines(home).map(r=>[r.map(p=>[p.x,p.y])]),...[...(home.holes||[]),...floorVoids].map(r=>[r.map(p=>[p.x,p.y])]))):[...floorOutlines(home),...(home.holes||[])].map(r=>pathOf(r)+' Z').join(' ');
   const floor=home.floorColor||{oak:'#d8b98c',birch:'#e9d5ae',tile:'#bdc9ad',rose:'#c3a092'}[home.floor];

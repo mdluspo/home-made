@@ -4,6 +4,7 @@ import {dividerControls,dividerId,dividerPoints,dividerPolylines} from './divide
 import {exteriorSegments} from './architecture.js';
 import {fenceWorldPoints,fenceLength,MAX_FENCE_LENGTH} from './fences.js';
 import {furnitureAngle,furnitureGeometry,furnitureGeometryBounds} from './furnitureGeometry.js';
+import {doorSpacing} from './doorways.js';
 
 export const CATALOG = [
   { type:'fence',name:'Wooden fence',category:'Decor',color:'#bb966d',tag:'Click corners, double-click to finish',w:150,h:65 },
@@ -357,22 +358,12 @@ export function normalizePlan(home) {
   const openings=[];
   for(const opening of alignedOpenings){
     if(opening.type==='door'){
-      const nearby= openings.filter(o=>o.type==='door'&&Math.abs(Math.sin(((o.angle||0)-(opening.angle||0))*Math.PI/180))<.12&&Math.hypot(o.x-opening.x,o.y-opening.y)<100);
-      if(nearby.some(o=>Math.hypot(o.x-opening.x,o.y-opening.y)<18)||nearby.length>=2)continue;
+      if(openings.some(o=>{const distance=doorSpacing(o,opening);return distance!==null&&distance<18;}))continue;
     }
     openings.push(opening);
   }
-  const paired=new Set();
-  for(let i=0;i<openings.length;i++){
-    const first=openings[i];if(first.type!=='door'||paired.has(i))continue;
-    const secondIndex=openings.findIndex((o,j)=>j>i&&!paired.has(j)&&o.type==='door'&&Math.abs(Math.sin(((o.angle||0)-(first.angle||0))*Math.PI/180))<.12&&Math.hypot(o.x-first.x,o.y-first.y)<100);
-    if(secondIndex<0)continue;
-    const second=openings[secondIndex],angle=(first.angle||0)*Math.PI/180,cx=(first.x+second.x)/2,cy=(first.y+second.y)/2,ux=Math.cos(angle)*21,uy=Math.sin(angle)*21;
-    const left={x:cx-ux,y:cy-uy},right={x:cx+ux,y:cy+uy};
-    const fits=p=>edges.some(points=>points.some((a,k)=>k>0&&distanceToSegment(p,points[k-1],a)<.5));
-    if(fits(left)&&fits(right)){first.x=left.x;first.y=left.y;second.x=right.x;second.y=right.y;}
-    paired.add(i);paired.add(secondIndex);
-  }
+  // Pairing is a display/state concern. Never move saved doors together here:
+  // independent doors used to jump when an unrelated edit normalized the plan.
   return {...home,walls,openings};
 }
 export function homeSpawn(home) {

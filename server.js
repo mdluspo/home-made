@@ -4,11 +4,13 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {loadEnvFile} from 'node:process';
 import backgroundRemoval from './api/background-removal.js';
+import projectShare from './api/project-share.js';
 
 try{loadEnvFile();}catch(error){if(error.code!=='ENOENT')throw error;}
 const app=express(),production=process.argv.includes('--production')||process.env.NODE_ENV==='production';
 app.use(express.json({limit:'6mb'}));
 app.all('/api/background-removal',backgroundRemoval);
+app.all('/api/project-share',projectShare);
 // Local development only: preserve designs created with the retired world server.
 if(!production)app.get('/api/legacy-projects',async(req,res)=>{
   res.setHeader('Cache-Control','no-store');

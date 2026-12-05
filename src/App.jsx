@@ -20,6 +20,7 @@ import {appendTopObjects,moveObjectLayer,orderedObjects,reorderObjects} from './
 import {StairObject} from './Stairs.jsx';
 import {LevelLabels} from './LevelLabels.jsx';
 import {planAlignmentGuides,snapPlanPoint} from './planGrid.js';
+import {adjacentDoors,doorSpacing,DOOR_PAIR_GAP,DOOR_WIDTH} from './doorways.js';
 import { boxFromPoints, deleteSelection, emptySelection, mergeSelection, moveSelection, moveVertex, outlineCorners, resizeOutline, selectInBox, selectionBounds, selectionCount, setPlanMeasurement, setWallThickness, transformFurniture } from './editor.js';
 import './styles.css';
 import './game.css';
@@ -27,7 +28,7 @@ import './interface.css';
 import './cursors.css';
 import {cursorStyles,gameCursor} from './cursors.js';
 import {makeStickerCutout,exportStickerImage} from './stickerBackground.js';
-import {createProjectLink} from './projectFiles.js';
+import {createProjectLink,getProjectSharingStatus} from './projectFiles.js';
 import {requestCutout} from './cutoutRequest.js';
 import {exteriorSegments} from './architecture.js';
 import {Fence} from './Fence.jsx';
@@ -113,6 +114,10 @@ export default function App({workspace,notify,toast,setToast}) {
   const [inviteRole, setInviteRole] = useState('view');
   const [shareError,setShareError]=useState('');
   const [inviteLink, setInviteLink] = useState('');
+  const [sharePassword,setSharePassword]=useState('');
+  const [shareHosting,setShareHosting]=useState(null);
+  const [shareProgress,setShareProgress]=useState('');
+  const shareRequest=useRef(null);
   const [formName, setFormName] = useState('');
   const [profileColor, setProfileColor] = useState('#a2ad83');
   const [profileFace,setProfileFace]=useState('smile'),[profileAccessory,setProfileAccessory]=useState('none');
@@ -173,7 +178,17 @@ export default function App({workspace,notify,toast,setToast}) {
   const selectedMeta = selectedItem && (CATALOG.find(i => i.type === selectedItem.type) || home.custom.find(i => i.id === selectedItem.type));
   const displayItems = [...(customTab ? [] : CATALOG), ...((customTab || page === 'stickers') ? home.custom.map(i => ({ ...i, type: i.id, category: 'My stickers' })) : [])].filter(i => (customTab || category === 'All pieces' || i.category === category) && i.name.toLowerCase().includes(query.toLowerCase()));
   const libraryItems=(shelf==='stickers'?home.custom.map(i=>({...i,type:i.id})):CATALOG).filter(i=>(shelf==='stickers'||category==='All pieces'||i.category===category)&&i.name.toLowerCase().includes(query.toLowerCase()));
-  const closeModal = useCallback(() => setModal(null), []);
+  const closeModal = useCallback(() => {
+    if(shareRequest.current){shareRequest.current.abort();shareRequest.current=null;setBusy(false);}
+    setSharePassword('');setShareProgress('');setModal(null);
+  }, []);
+  useEffect(()=>{
+    if(modal!=='invite')return;
+    const controller=new AbortController();setShareHosting(null);
+    getProjectSharingStatus({signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setShareHosting(value);}).catch(()=>{});
+    return()=>controller.abort();
+  },[modal]);
+  useEffect(()=>()=>{shareRequest.current?.abort();},[]);
   useEffect(()=>{if(!floorContext)return;const close=e=>{if(!e.target.closest('.floor-context-menu'))setFloorContext(null);};document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close);},[floorContext]);
 
   useEffect(() => { setSelected(null);setSelectedBlueprint(null); setSelectedWall(null);setSelection(emptySelection()); setPosition(homeSpawn(home));setCamera({x:0,y:0}); }, [projectId]);
@@ -258,7 +273,8 @@ export default function App({workspace,notify,toast,setToast}) {
   };
   const nearestWall = (p,excludeWallId=null) => {
     let best = { point: p, dist: Infinity };
-    for (const path of [...exteriorSegments(activeHome).map(({a,b})=>[a,b]),...activeHome.walls.filter(w=>w.id!==excludeWallId).flatMap(dividerPolylines)]) {
+    const source=mode==='build'?home:activeHome;
+    for (const path of [...exteriorSegments(source).map(({a,b})=>[a,b]),...source.walls.filter(w=>w.id!==excludeWallId).flatMap(dividerPolylines)]) {
       for (let i = 1; i < path.length; i++) {
         const a = path[i-1], b = path[i], dx = b.x-a.x, dy = b.y-a.y;
         const t = Math.max(0, Math.min(1, ((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy || 1)));
@@ -351,10 +367,13 @@ export default function App({workspace,notify,toast,setToast}) {
       const nearest = nearestWall(p);
       if (nearest.dist > 65) return notify('Place your ' + tool + ' a little closer to a wall.');
       if (nearest.length < 42 || nearest.along < 21 || nearest.length - nearest.along < 21) return notify('Leave a little space at the end of the wall so the whole ' + tool + ' stays inside your home.');
-      const nearbyDoors = tool === 'door' ? home.openings.filter(o => o.type === 'door' && Math.abs(Math.sin(((o.angle||0)-nearest.angle)*Math.PI/180)) < .12 && Math.hypot(o.x-nearest.point.x,o.y-nearest.point.y) < 100) : [];
-      if (nearbyDoors.some(o => Math.hypot(o.x-nearest.point.x,o.y-nearest.point.y) < 18)) return notify('That door is already occupied. Move it a little farther away.');
-      if (nearbyDoors.length >= 2) return notify('A doorway can have at most two doors side by side.');
-      commitCanvasChange(e,h => ({ ...h, openings: [...h.openings, { id: makeId(), type: tool, ...nearest.point, angle: nearest.angle, open: false }] })); return;
+      const candidate={type:tool,...nearest.point,angle:nearest.angle,level:floorAtPoint(home,nearest.point)?.level};
+      if(tool==='door'){
+        if(home.openings.some(o=>{const distance=doorSpacing(o,candidate);return distance!==null&&distance<DOOR_WIDTH-DOOR_PAIR_GAP;}))return notify('That door is already occupied. Move it a little farther away.');
+        const neighbors=home.openings.filter(o=>adjacentDoors(o,candidate));
+        if(neighbors.some(o=>home.openings.some(other=>other.id!==o.id&&adjacentDoors(o,other))))return notify('A doorway can have at most two doors side by side.');
+      }
+      commitCanvasChange(e,h => ({ ...h, openings: [...h.openings, { id: makeId(), ...candidate, open: false }] })); return;
     }
     if (mode === 'build' && tool.startsWith('stairs') && buildable) {
       const floor=floorAtPoint(home,p);
@@ -726,11 +745,21 @@ export default function App({workspace,notify,toast,setToast}) {
     frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
   },[]);
   const returnHome=()=>{setPage('home');setMenuOpen(false);setPanelOpen(false);setMode(role==='viewer'?'decorate':'build');setTool('select');setZoom(1);setCamera({x:0,y:0});};
-  const openInvite=()=>{setModal('invite');setInviteLink('');setShareError('');};
+  const openInvite=()=>{setModal('invite');setInviteLink('');setShareError('');setSharePassword('');setShareProgress('');};
   const createInvite=async()=>{
+    if(shareRequest.current)return;
+    if(inviteLink){try{await navigator.clipboard.writeText(inviteLink);notify('Project link copied.');}catch{notify('Select and copy your project link below.');}return;}
+    const controller=new AbortController();shareRequest.current=controller;
     setBusy(true);setShareError('');
-    try{const link=await createProjectLink(home,inviteRole);setInviteLink(link);try{await navigator.clipboard.writeText(link);notify('Project link copied.');}catch{notify('Your project link is ready to copy below.');}}
-    catch(error){setShareError(error.message);}finally{setBusy(false);}
+    try{
+      const link=await createProjectLink(home,inviteRole,location.href,{password:sharePassword,signal:controller.signal,onProgress:value=>{if(!controller.signal.aborted)setShareProgress(value);}});
+      if(controller.signal.aborted)return;
+      setInviteLink(link);setSharePassword('');setShareProgress('');
+      try{await navigator.clipboard.writeText(link);if(!controller.signal.aborted)notify('Project link copied.');}
+      catch{if(!controller.signal.aborted)notify('Your project link is ready to copy below.');}
+    }catch(error){
+      if(!controller.signal.aborted){setShareError(error.message);if(['SHARE_PASSWORD_REQUIRED','SHARE_PASSWORD_INVALID'].includes(error.code))setShareHosting({configured:true});if(error.code==='SHARE_NOT_CONFIGURED')setShareHosting({configured:false});}
+    }finally{if(shareRequest.current===controller){shareRequest.current=null;setBusy(false);setShareProgress('');}}
   };
   const handleUpload = async e => {
     const file=e.target.files?.[0];e.target.value='';if(!file)return;
@@ -968,7 +997,18 @@ export default function App({workspace,notify,toast,setToast}) {
 
     {modal==='rename'&&<Modal title="Name your project" eyebrow="A PLACE OF YOUR OWN" onClose={closeModal}><form onSubmit={e=>{e.preventDefault();if(!formName.trim())return;commit(h=>({...h,name:formName.trim().slice(0,80)}));setModal(null);}}><label className="form-label">Project name<input autoFocus maxLength={80} required value={formName} onChange={e=>setFormName(e.target.value)}/></label><button className="button primary full-width" disabled={!formName.trim()}><Check size={17}/>Save name</button></form></Modal>}
     {modal==='profile'&&<Modal title="Hello, little dreamer." eyebrow="A LITTLE INTRODUCTION" onClose={closeModal}><p>Make your character feel a little more like you.</p><div className="profile-preview"><svg viewBox="0 0 130 120"><Character x={65} y={75} color={profileColor} name={formName} face={profileFace} accessory={profileAccessory}/></svg></div><form onSubmit={async e=>{e.preventDefault();setBusy(true);try{await workspace.updateProfile({name:formName.trim(),color:profileColor,face:profileFace,accessory:profileAccessory});setModal(null);notify('Looking lovely. Make yourself at home.');}catch(err){notify(err.message);}finally{setBusy(false);}}}><label className="form-label">Your display name<input autoFocus required maxLength={24} value={formName} onChange={e=>setFormName(e.target.value)}/></label><label className="form-label">A favorite color</label><div className="profile-colors">{['#a2ad83','#bda080','#a0b6b1','#c29d9b','#b1a2bb','#cfb676'].map(c=><button type="button" key={c} title={`Outfit color ${c}`} aria-label={`Outfit color ${c}`} className={profileColor===c?'active':''} style={{background:c}} onClick={()=>setProfileColor(c)}>{profileColor===c&&<Check size={19}/>}</button>)}</div><label className="form-label">Custom color<input type="color" value={profileColor} onChange={e=>setProfileColor(e.target.value)}/></label><label className="form-label">Expression<select value={profileFace} onChange={e=>setProfileFace(e.target.value)}>{["smile","sleepy","surprised","plain"].map(v=><option key={v} value={v}>{v}</option>)}</select></label><label className="form-label">Accessory<select value={profileAccessory} onChange={e=>setProfileAccessory(e.target.value)}>{["none","sprout","bow","hat"].map(v=><option key={v} value={v}>{v}</option>)}</select></label><button className="button primary full-width" disabled={busy||!formName.trim()}>{busy?<LoaderCircle size={17} className="spin"/>:<Check size={17}/>}That’s a little more me</button></form></Modal>}
-    {modal==='invite'&&<Modal title="Share your project" eyebrow="A LITTLE INSPIRATION TO PASS ALONG" onClose={closeModal}><p>Send a snapshot of this project to someone.</p><label className="form-label">Open this link as<select value={inviteRole} onChange={e=>{setInviteRole(e.target.value);setInviteLink('');setShareError('');}}><option value="view">View only - look around and explore</option><option value="edit">Editable copy - build and decorate</option></select></label><p className="project-share-note">The link includes the project as it looks now. An editable link gives each person their own copy.</p><button className="button primary full-width" onClick={createInvite} disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<Link size={17}/>}Copy project link<Copy size={16}/></button>{inviteLink&&<label className="form-label project-share-link">Project link<textarea readOnly aria-label="Project link" value={inviteLink} onFocus={e=>e.target.select()}/></label>}{shareError&&<p className="share-error" role="alert">{shareError}</p>}<button className="button secondary full-width" onClick={exportHome}><Download size={17}/>Download project file</button></Modal>}
+    {modal==='invite'&&<Modal title="Share your project" eyebrow="A LITTLE INSPIRATION TO PASS ALONG" onClose={closeModal}>
+      <p>Send a snapshot of this project to someone.</p>
+      <label className="form-label">Open this link as<select value={inviteRole} disabled={busy} onChange={e=>{setInviteRole(e.target.value);setInviteLink('');setShareError('');}}><option value="view">View only - look around and explore</option><option value="edit">Editable copy - build and decorate</option></select></label>
+      <p className="project-share-note">Anyone with the link can open this snapshot, including its images. An editable link gives each person their own copy. Later changes stay in your project.</p>
+      {!inviteLink&&shareHosting?.configured&&<label className="form-label project-share-password">Publishing password<input type="password" autoComplete="off" maxLength={128} value={sharePassword} disabled={busy} onChange={e=>{setSharePassword(e.target.value);setShareError('');}}/><small>Only needed for larger snapshots. People opening the link do not need this password. It is not saved.</small></label>}
+      {!inviteLink&&shareHosting&&!shareHosting.configured&&<p className="project-share-setup">{shareHosting.unavailable?'Hosted sharing could not be reached. Compact snapshot links still work.':<>Small snapshots work now. Image-heavy links need <a href="https://vercel.com/docs/vercel-blob/client-upload" target="_blank" rel="noreferrer">shared storage setup</a> on this site first.</>}</p>}
+      <button className="button primary full-width" onClick={createInvite} disabled={busy}>{busy?<LoaderCircle className="spin" size={17}/>:<Link size={17}/>} {busy?'Creating project link...':'Copy project link'}{!busy&&<Copy size={16}/>}</button>
+      {shareProgress&&<p className="project-share-progress" role="status">{shareProgress}</p>}
+      {inviteLink&&<label className="form-label project-share-link">Project link<textarea readOnly aria-label="Project link" value={inviteLink} onFocus={e=>e.target.select()}/></label>}
+      {shareError&&<p className="share-error" role="alert">{shareError}</p>}
+      <button className="button secondary full-width" onClick={exportHome}><Download size={17}/>Download project file</button>
+    </Modal>}
     {modal==='upload'&&<StickerDialog busy={busy} processing={removeBg&&cutoutBusy} original={upload?.original} status={cutoutStatus} error={cutoutError} method={cutoutMethod} onMethod={chooseCutoutMethod} onStop={stopCutout} onEdit={processed=>setUpload(u=>({...u,processed,manual:true}))} strength={cutoutStrength} onStrength={value=>{setCutoutStrength(value);setUpload(u=>({...u,cloud:false,manual:false}));}} onCloud={cloudProvider?cloudCutout:undefined} cloud={!!upload?.cloud} src={removeBg?upload?.processed:upload?.original} name={upload?.name||''} removeBg={removeBg} onRemoveBg={setRemoveBg} onName={name=>setUpload(u=>({...u,name}))} cancel={closeModal} save={saveUpload}/>}
     {editingStickerId&&home.custom.some(s=>s.id===editingStickerId)&&<StickerDialog renaming src={home.custom.find(s=>s.id===editingStickerId).src} name={editingStickerName} onName={setEditingStickerName} cancel={()=>setEditingStickerId(null)} save={saveStickerRename}/>}
     {modal==='help'&&<Modal title="A little guide to feeling at home." eyebrow="THERE’S NO WRONG WAY TO MAKE IT YOURS" wide onClose={closeModal}><div className="help-grid"><div><Hammer/><h3>Dream it. Draw it.</h3><p>Build a straight divider, or place a curved divider as a line and bend it with three points. Select a divider to move it independently. Use Home outline for the floor shape.</p></div><div><Armchair/><h3>A few favorite things.</h3><p>Click or drag a piece from the collection. Select it to resize, rotate, flip, layer, or lock it. Your changes save as you go.</p></div><div><DoorOpen/><h3>Settle right in.</h3><p>Switch between Build and Decorate. Place furniture, adjust your rooms, and use the floor controls to move between levels.</p></div><div><Users/><h3>Pass it along.</h3><p>Share a project link for viewing or as an editable copy. Open saved projects from My projects, or import a downloaded project file.</p></div></div><div className="help-note"><ShieldCheck size={19}/><p>Your projects save on this browser under your username. Download a project file to keep a backup or open it on another device.</p></div><button className="button secondary full-width" onClick={exportHome}><Download size={17}/>Keep a backup of my home</button></Modal>}
